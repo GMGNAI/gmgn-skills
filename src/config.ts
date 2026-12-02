@@ -1,9 +1,20 @@
-import { config as loadDotenv } from "dotenv";
-import { chmodSync, existsSync, statSync } from "fs";
+import { parse as parseDotenv } from "dotenv";
+import { chmodSync, existsSync, readFileSync, statSync } from "fs";
 import { homedir } from "os";
-import { join } from "path";
+import { join, resolve } from "path";
 
+export const DEFAULT_HOST = "https://openapi.gmgn.ai";
 const GLOBAL_ENV_PATH = join(homedir(), ".config", "gmgn", ".env");
+
+// Restrict .env loading to GMGN-specific variables so an untrusted project .env
+// cannot inject runtime or network settings (e.g. NODE_OPTIONS, HTTPS_PROXY,
+// NODE_TLS_REJECT_UNAUTHORIZED) into process.env.
+export const ALLOWED_ENV_KEYS = new Set<string>([
+  "GMGN_API_KEY",
+  "GMGN_PRIVATE_KEY",
+  "GMGN_DEBUG",
+  "GMGN_RATE_LIMIT_AUTO_RETRY_MAX_WAIT_MS",
+]);
 
 // The credential file holds a plaintext private key and API key. Before loading
 // it, make sure it is not readable by other users on the machine. If the file is
@@ -28,12 +39,28 @@ function enforceCredentialFilePermissions(path: string): void {
 
 enforceCredentialFilePermissions(GLOBAL_ENV_PATH);
 
+function loadAllowedEnvFile(filePath: string): void {
+  let raw: string;
+  try {
+    raw = readFileSync(filePath, "utf8");
+  } catch {
+    return;
+  }
+
+  const parsed = parseDotenv(raw);
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!ALLOWED_ENV_KEYS.has(key)) continue;
+    if (process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+}
+
 // Precedence: shell environment > project .env (cwd) > global ~/.config/gmgn/.env.
-// dotenv never overwrites a variable that is already set, so the higher-priority
-// source must be loaded first and the global file only fills in what is missing.
-export function loadEnvFiles(): void {
-  loadDotenv();
-  loadDotenv({ path: GLOBAL_ENV_PATH });
+// Higher-priority sources are loaded first and never overwritten once set.
+export function loadEnvFiles(cwd: string = process.cwd()): void {
+  loadAllowedEnvFile(resolve(cwd, ".env"));
+  loadAllowedEnvFile(GLOBAL_ENV_PATH);
 }
 
 loadEnvFiles();
@@ -70,7 +97,7 @@ export function getConfig(requirePrivateKey = false): Config {
     die(PRIVATE_KEY_REQUIRED_MSG);
   }
 
-  const host = "https://openapi.gmgn.ai";
+  const host = DEFAULT_HOST;
   _config = { apiKey: apiKey!, privateKeyPem, host };
   return _config;
 }

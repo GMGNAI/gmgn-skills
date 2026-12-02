@@ -3,8 +3,8 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
-import { execSync } from "child_process";
-import { loadEnvFiles } from "../config.js";
+import { OpenApiClient } from "../client/OpenApiClient.js";
+import { DEFAULT_HOST, loadEnvFiles } from "../config.js";
 
 const GMGN_CONFIG_DIR = path.join(os.homedir(), ".config", "gmgn");
 const KEYPAIR_FILE = path.join(GMGN_CONFIG_DIR, "keypair.pem");
@@ -76,6 +76,10 @@ function getOrCreateKeypair(): string {
 }
 
 function writeEnv(apiKey: string, privatePem: string): void {
+  if (/[\r\n]/.test(apiKey)) {
+    console.error("Error: API Key must not contain newline characters.");
+    process.exit(1);
+  }
   const pkOneLine = privatePem.replace(/\r?\n/g, "\\n");
   let existing = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, "utf-8") : "";
   existing = existing
@@ -86,18 +90,23 @@ function writeEnv(apiKey: string, privatePem: string): void {
   const content = (existing ? existing + "\n" : "") + `GMGN_API_KEY=${apiKey}\nGMGN_PRIVATE_KEY=${pkOneLine}\n`;
   fs.mkdirSync(GMGN_CONFIG_DIR, { recursive: true });
   fs.writeFileSync(ENV_FILE, content, { mode: 0o600 });
+  if (process.platform !== "win32") {
+    try {
+      fs.chmodSync(ENV_FILE, 0o600);
+    } catch {
+      // Non-fatal: best-effort tightening when overwriting an existing file.
+    }
+  }
 }
 
-function verify(): "ok" | "auth_fail" | "network_fail" {
+async function verify(apiKey: string, privateKeyPem: string): Promise<"ok" | "auth_fail" | "network_fail"> {
   try {
-    execSync("gmgn-cli track follow-wallet --chain sol --limit 1", { stdio: "pipe" });
+    const client = new OpenApiClient({ apiKey, privateKeyPem, host: DEFAULT_HOST });
+    await client.getFollowWallet("sol", { limit: 1 });
     return "ok";
   } catch (e: unknown) {
-    const output = [
-      (e as any).stderr?.toString() ?? "",
-      (e as any).stdout?.toString() ?? "",
-    ].join(" ");
-    if (/401|403|unauthorized|forbidden|invalid.*key|key.*invalid|signature/i.test(output)) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (/401|403|unauthorized|forbidden|invalid.*key|key.*invalid|signature/i.test(message)) {
       return "auth_fail";
     }
     return "network_fail";
@@ -134,12 +143,12 @@ export function registerConfigCommands(program: Command): void {
         }
         writeEnv(opts.apply, match[1]);
 
-        const result = verify();
+        const result = await verify(opts.apply, match[1]);
         if (result === "ok") {
           console.log(MESSAGES.verifySuccess[lang]);
         } else if (result === "auth_fail") {
           console.error(MESSAGES.verifyFail[lang]);
-          process.exit(1);
+          process.exitCode = 1;
         } else {
           console.log(MESSAGES.verifyNetworkFail[lang]);
         }
