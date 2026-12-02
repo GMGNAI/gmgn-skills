@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import * as crypto from "crypto";
 import * as fs from "fs";
-import * as path from "path";
-import * as os from "os";
-import { execSync } from "child_process";
-import { loadEnvFiles } from "../config.js";
+import { OpenApiClient } from "../client/OpenApiClient.js";
+import {
+  DEFAULT_HOST,
+  GLOBAL_CONFIG_DIR,
+  GLOBAL_ENV_PATH,
+  GLOBAL_KEYPAIR_PATH,
+  loadEnvFiles,
+  tightenPermissions,
+} from "../config.js";
 
-const GMGN_CONFIG_DIR = path.join(os.homedir(), ".config", "gmgn");
-const KEYPAIR_FILE = path.join(GMGN_CONFIG_DIR, "keypair.pem");
-const ENV_FILE = path.join(GMGN_CONFIG_DIR, ".env");
+const GMGN_CONFIG_DIR = GLOBAL_CONFIG_DIR;
+const KEYPAIR_FILE = GLOBAL_KEYPAIR_PATH;
+const ENV_FILE = GLOBAL_ENV_PATH;
 const GMGN_API_URL = "https://gmgn.ai/ai/generateapi";
 
 type Lang = "zh-CN" | "zh-TW" | "en";
@@ -54,10 +59,16 @@ const MESSAGES = {
   },
 };
 
+function ensureConfigDir(): void {
+  fs.mkdirSync(GMGN_CONFIG_DIR, { recursive: true, mode: 0o700 });
+  tightenPermissions(GMGN_CONFIG_DIR, 0o700);
+}
+
 function getOrCreateKeypair(): string {
-  fs.mkdirSync(GMGN_CONFIG_DIR, { recursive: true });
+  ensureConfigDir();
 
   if (fs.existsSync(KEYPAIR_FILE)) {
+    tightenPermissions(KEYPAIR_FILE, 0o600);
     const content = fs.readFileSync(KEYPAIR_FILE, "utf-8");
     const match = content.match(/(-----BEGIN PUBLIC KEY-----[\s\S]+?-----END PUBLIC KEY-----)/);
     if (!match) {
@@ -72,10 +83,15 @@ function getOrCreateKeypair(): string {
   const publicPem = publicKey.export({ type: "spki", format: "pem" }) as string;
   const entry = `# Private Key\n${privatePem}\n# Public Key\n${publicPem}\n`;
   fs.writeFileSync(KEYPAIR_FILE, entry, { mode: 0o600 });
+  tightenPermissions(KEYPAIR_FILE, 0o600);
   return publicPem;
 }
 
 function writeEnv(apiKey: string, privatePem: string): void {
+  if (/[\r\n]/.test(apiKey)) {
+    console.error("Error: API Key must not contain newline characters.");
+    process.exit(1);
+  }
   const pkOneLine = privatePem.replace(/\r?\n/g, "\\n");
   let existing = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, "utf-8") : "";
   existing = existing
@@ -84,20 +100,19 @@ function writeEnv(apiKey: string, privatePem: string): void {
     .join("\n")
     .trim();
   const content = (existing ? existing + "\n" : "") + `GMGN_API_KEY=${apiKey}\nGMGN_PRIVATE_KEY=${pkOneLine}\n`;
-  fs.mkdirSync(GMGN_CONFIG_DIR, { recursive: true });
+  ensureConfigDir();
   fs.writeFileSync(ENV_FILE, content, { mode: 0o600 });
+  tightenPermissions(ENV_FILE, 0o600);
 }
 
-function verify(): "ok" | "auth_fail" | "network_fail" {
+async function verify(apiKey: string, privateKeyPem: string): Promise<"ok" | "auth_fail" | "network_fail"> {
   try {
-    execSync("gmgn-cli track follow-wallet --chain sol --limit 1", { stdio: "pipe" });
+    const client = new OpenApiClient({ apiKey, privateKeyPem, host: DEFAULT_HOST });
+    await client.getFollowWallet("sol", { limit: 1 });
     return "ok";
   } catch (e: unknown) {
-    const output = [
-      (e as any).stderr?.toString() ?? "",
-      (e as any).stdout?.toString() ?? "",
-    ].join(" ");
-    if (/401|403|unauthorized|forbidden|invalid.*key|key.*invalid|signature/i.test(output)) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (/401|403|unauthorized|forbidden|invalid.*key|key.*invalid|signature/i.test(message)) {
       return "auth_fail";
     }
     return "network_fail";
@@ -134,12 +149,12 @@ export function registerConfigCommands(program: Command): void {
         }
         writeEnv(opts.apply, match[1]);
 
-        const result = verify();
+        const result = await verify(opts.apply, match[1]);
         if (result === "ok") {
           console.log(MESSAGES.verifySuccess[lang]);
         } else if (result === "auth_fail") {
           console.error(MESSAGES.verifyFail[lang]);
-          process.exit(1);
+          process.exitCode = 1;
         } else {
           console.log(MESSAGES.verifyNetworkFail[lang]);
         }

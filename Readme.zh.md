@@ -333,7 +333,7 @@ cp .env.example .env
 # 编辑 .env，填入实际值
 ```
 
-配置加载顺序：`~/.config/gmgn/.env` → 项目 `.env`（项目级优先）。Shell 中已 export 的同名环境变量优先级最高，会覆盖两个文件。
+配置加载顺序：Shell 环境变量 → `~/.config/gmgn/.env` → 项目 `.env`（仅作为兜底，不覆盖 Shell 或全局配置；项目 `.env` 不加载 `GMGN_DEBUG`）。
 
 ## 5. 在 AI 客户端中使用
 

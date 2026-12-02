@@ -93,11 +93,10 @@ Match the user's request to the right skill and workflow:
 
 ## Prerequisites
 
-Config lookup order (project overrides global):
-1. `~/.config/gmgn/.env` — global config, set once for all projects
-2. `.env` in the current working directory — project-level override (takes precedence)
-
-Variables already exported in the shell environment override both files.
+Config lookup order (highest priority first):
+1. Shell environment variables
+2. `~/.config/gmgn/.env` — global config, set once for all projects (takes precedence over project `.env`)
+3. `.env` in the current working directory — fallback only when not set globally (does not load `GMGN_DEBUG`)
 
 Required variables:
 - `GMGN_API_KEY` — apply at https://gmgn.ai/ai
