@@ -80,11 +80,7 @@ This conversion applies to **`--buy-amt`, and the `buy_amt` field inside `--buy-
 - `cooking create`: Both `GMGN_API_KEY` and `GMGN_PRIVATE_KEY` must be configured in `~/.config/gmgn/.env`. The private key must correspond to the wallet bound to the API Key.
 - `gmgn-cli` installed globally — if missing, run: `npm install -g gmgn-cli`
 
-**IMPORTANT — Credential lookup order:** `gmgn-cli` loads `~/.config/gmgn/.env` first, then overlays any `.env` found in the **current working directory** (project-level overrides global). If credentials appear missing or wrong, check whether a `.env` in the workspace directory is shadowing the global config:
-```bash
-ls -la .env 2>/dev/null && echo "WARNING: local .env is overriding ~/.config/gmgn/.env"
-```
-If a local `.env` exists but lacks `GMGN_API_KEY` / `GMGN_PRIVATE_KEY`, either add them to that file or remove it so the global config is used.
+**IMPORTANT — Credential lookup order:** `gmgn-cli` checks shell environment variables first, then `~/.config/gmgn/.env`, and only falls back to `.env` in the current working directory for variables not already set. If credentials appear wrong, check whether shell environment variables (`env | grep GMGN_`) or `~/.config/gmgn/.env` hold stale values.
 
 ## Rate Limit Handling
 

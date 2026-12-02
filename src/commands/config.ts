@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import * as crypto from "crypto";
 import * as fs from "fs";
-import * as path from "path";
-import * as os from "os";
 import { OpenApiClient } from "../client/OpenApiClient.js";
-import { DEFAULT_HOST, loadEnvFiles } from "../config.js";
+import {
+  DEFAULT_HOST,
+  GLOBAL_CONFIG_DIR,
+  GLOBAL_ENV_PATH,
+  GLOBAL_KEYPAIR_PATH,
+  loadEnvFiles,
+  tightenPermissions,
+} from "../config.js";
 
-const GMGN_CONFIG_DIR = path.join(os.homedir(), ".config", "gmgn");
-const KEYPAIR_FILE = path.join(GMGN_CONFIG_DIR, "keypair.pem");
-const ENV_FILE = path.join(GMGN_CONFIG_DIR, ".env");
+const GMGN_CONFIG_DIR = GLOBAL_CONFIG_DIR;
+const KEYPAIR_FILE = GLOBAL_KEYPAIR_PATH;
+const ENV_FILE = GLOBAL_ENV_PATH;
 const GMGN_API_URL = "https://gmgn.ai/ai/generateapi";
 
 type Lang = "zh-CN" | "zh-TW" | "en";
@@ -54,10 +59,16 @@ const MESSAGES = {
   },
 };
 
+function ensureConfigDir(): void {
+  fs.mkdirSync(GMGN_CONFIG_DIR, { recursive: true, mode: 0o700 });
+  tightenPermissions(GMGN_CONFIG_DIR, 0o700);
+}
+
 function getOrCreateKeypair(): string {
-  fs.mkdirSync(GMGN_CONFIG_DIR, { recursive: true });
+  ensureConfigDir();
 
   if (fs.existsSync(KEYPAIR_FILE)) {
+    tightenPermissions(KEYPAIR_FILE, 0o600);
     const content = fs.readFileSync(KEYPAIR_FILE, "utf-8");
     const match = content.match(/(-----BEGIN PUBLIC KEY-----[\s\S]+?-----END PUBLIC KEY-----)/);
     if (!match) {
@@ -72,6 +83,7 @@ function getOrCreateKeypair(): string {
   const publicPem = publicKey.export({ type: "spki", format: "pem" }) as string;
   const entry = `# Private Key\n${privatePem}\n# Public Key\n${publicPem}\n`;
   fs.writeFileSync(KEYPAIR_FILE, entry, { mode: 0o600 });
+  tightenPermissions(KEYPAIR_FILE, 0o600);
   return publicPem;
 }
 
@@ -88,15 +100,9 @@ function writeEnv(apiKey: string, privatePem: string): void {
     .join("\n")
     .trim();
   const content = (existing ? existing + "\n" : "") + `GMGN_API_KEY=${apiKey}\nGMGN_PRIVATE_KEY=${pkOneLine}\n`;
-  fs.mkdirSync(GMGN_CONFIG_DIR, { recursive: true });
+  ensureConfigDir();
   fs.writeFileSync(ENV_FILE, content, { mode: 0o600 });
-  if (process.platform !== "win32") {
-    try {
-      fs.chmodSync(ENV_FILE, 0o600);
-    } catch {
-      // Non-fatal: best-effort tightening when overwriting an existing file.
-    }
-  }
+  tightenPermissions(ENV_FILE, 0o600);
 }
 
 async function verify(apiKey: string, privateKeyPem: string): Promise<"ok" | "auth_fail" | "network_fail"> {

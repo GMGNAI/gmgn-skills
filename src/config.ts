@@ -4,32 +4,51 @@ import { homedir } from "os";
 import { join, resolve } from "path";
 
 export const DEFAULT_HOST = "https://openapi.gmgn.ai";
-const GLOBAL_ENV_PATH = join(homedir(), ".config", "gmgn", ".env");
+export const GLOBAL_CONFIG_DIR = join(homedir(), ".config", "gmgn");
+export const GLOBAL_KEYPAIR_PATH = join(GLOBAL_CONFIG_DIR, "keypair.pem");
+export const GLOBAL_ENV_PATH = join(GLOBAL_CONFIG_DIR, ".env");
 
 // Restrict .env loading to GMGN-specific variables so an untrusted project .env
 // cannot inject runtime or network settings (e.g. NODE_OPTIONS, HTTPS_PROXY,
 // NODE_TLS_REJECT_UNAUTHORIZED) into process.env.
-export const ALLOWED_ENV_KEYS = new Set<string>([
+// Project .env also excludes GMGN_DEBUG so an untrusted working directory
+// cannot force verbose request/response debug output.
+export const GLOBAL_ALLOWED_ENV_KEYS = new Set<string>([
   "GMGN_API_KEY",
   "GMGN_PRIVATE_KEY",
   "GMGN_DEBUG",
   "GMGN_RATE_LIMIT_AUTO_RETRY_MAX_WAIT_MS",
 ]);
 
-// The credential file holds a plaintext private key and API key. Before loading
-// it, make sure it is not readable by other users on the machine. If the file is
-// group/other-accessible we tighten it to 0600 and warn — this reduces the blast
-// radius of the plaintext-credential storage called out in the security review.
-function enforceCredentialFilePermissions(path: string): void {
-  if (process.platform === "win32" || !existsSync(path)) return;
+export const PROJECT_ALLOWED_ENV_KEYS = new Set<string>([
+  "GMGN_API_KEY",
+  "GMGN_PRIVATE_KEY",
+  "GMGN_RATE_LIMIT_AUTO_RETRY_MAX_WAIT_MS",
+]);
+
+export function tightenPermissions(targetPath: string, targetMode: number): void {
+  if (process.platform === "win32" || !existsSync(targetPath)) return;
   try {
-    const mode = statSync(path).mode & 0o777;
+    chmodSync(targetPath, targetMode);
+  } catch {
+    // Non-fatal: best-effort permission tightening.
+  }
+}
+
+// The config directory, .env file, and keypair.pem hold plaintext private keys
+// and API keys. Before loading them, make sure they are not accessible to other
+// users on the machine. If group/other permission bits are set we tighten them
+// (0700 for directory, 0600 for credential files) and warn.
+function enforceCredentialPermissions(targetPath: string, targetMode: number): void {
+  if (process.platform === "win32" || !existsSync(targetPath)) return;
+  try {
+    const mode = statSync(targetPath).mode & 0o777;
     if (mode & 0o077) {
-      chmodSync(path, 0o600);
+      chmodSync(targetPath, targetMode);
       console.error(
-        `[gmgn-cli] Warning: ${path} was accessible to other users (mode ${mode.toString(8)}). ` +
-          `Permissions tightened to 600. Your GMGN private key is stored here in plaintext — ` +
-          `keep this file private and consider a dedicated trading wallet with limited funds.`
+        `[gmgn-cli] Warning: ${targetPath} was accessible to other users (mode ${mode.toString(8)}). ` +
+          `Permissions tightened to ${targetMode.toString(8)}. Your GMGN credentials are stored here in plaintext — ` +
+          `keep them private and consider a dedicated trading wallet with limited funds.`
       );
     }
   } catch {
@@ -37,9 +56,11 @@ function enforceCredentialFilePermissions(path: string): void {
   }
 }
 
-enforceCredentialFilePermissions(GLOBAL_ENV_PATH);
+enforceCredentialPermissions(GLOBAL_CONFIG_DIR, 0o700);
+enforceCredentialPermissions(GLOBAL_ENV_PATH, 0o600);
+enforceCredentialPermissions(GLOBAL_KEYPAIR_PATH, 0o600);
 
-function loadAllowedEnvFile(filePath: string): void {
+function loadAllowedEnvFile(filePath: string, allowedKeys: ReadonlySet<string>): void {
   let raw: string;
   try {
     raw = readFileSync(filePath, "utf8");
@@ -49,18 +70,19 @@ function loadAllowedEnvFile(filePath: string): void {
 
   const parsed = parseDotenv(raw);
   for (const [key, value] of Object.entries(parsed)) {
-    if (!ALLOWED_ENV_KEYS.has(key)) continue;
+    if (!allowedKeys.has(key)) continue;
     if (process.env[key] === undefined) {
       process.env[key] = value;
     }
   }
 }
 
-// Precedence: shell environment > project .env (cwd) > global ~/.config/gmgn/.env.
-// Higher-priority sources are loaded first and never overwritten once set.
+// Precedence: shell environment > global ~/.config/gmgn/.env > project .env (cwd fallback).
+// Higher-priority sources are loaded first and never overwritten once set, so an
+// untrusted workspace .env cannot override credentials configured in ~/.config/gmgn/.env.
 export function loadEnvFiles(cwd: string = process.cwd()): void {
-  loadAllowedEnvFile(resolve(cwd, ".env"));
-  loadAllowedEnvFile(GLOBAL_ENV_PATH);
+  loadAllowedEnvFile(GLOBAL_ENV_PATH, GLOBAL_ALLOWED_ENV_KEYS);
+  loadAllowedEnvFile(resolve(cwd, ".env"), PROJECT_ALLOWED_ENV_KEYS);
 }
 
 loadEnvFiles();

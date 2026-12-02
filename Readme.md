@@ -329,7 +329,7 @@ cp .env.example .env
 # Edit .env and fill in your values
 ```
 
-Config lookup order: `~/.config/gmgn/.env` → project `.env` (project takes precedence). Variables already exported in your shell override both files.
+Config lookup order: shell environment → `~/.config/gmgn/.env` → project `.env` (fallback only when not set in shell or global config; `GMGN_DEBUG` is not loaded from project `.env`).
 
 ## 5. Try in AI Clients
 
