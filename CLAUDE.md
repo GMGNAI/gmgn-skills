@@ -102,14 +102,10 @@ Required variables:
 - `GMGN_API_KEY` — apply at https://gmgn.ai/ai
 - `GMGN_PRIVATE_KEY` — PEM content, required for swap/order commands only
 
-If the user has not configured credentials or commands fail with a missing key error, guide them to create `~/.config/gmgn/.env`:
-
-```bash
-mkdir -p ~/.config/gmgn
-cat > ~/.config/gmgn/.env << 'EOF'
-GMGN_API_KEY=your_api_key_here
-EOF
-```
+If the user has not configured credentials or commands fail with a missing key error:
+1. Run `gmgn-cli config` and show the output (pre-filled API Key creation link) to the user.
+2. Tell the user **NOT** to paste or send their API Key in chat; instead, ask them to run `gmgn-cli config --apply` directly in their own local terminal (hidden input) and let you know when done.
+3. Re-run `gmgn-cli config --check` after they confirm. Never run `gmgn-cli config --apply` on the user's behalf or pass an API Key on the command line.
 
 ## Auth Modes
 

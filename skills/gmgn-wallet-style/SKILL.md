@@ -6,7 +6,7 @@ metadata:
   cliHelp: "gmgn-cli portfolio stats --help && gmgn-cli portfolio activity --help"
 ---
 
-**BEFORE RUNNING ANY COMMAND: Run `gmgn-cli config --check`. If exit code is 0, proceed normally. If exit code is 1, run `gmgn-cli config` and show output, then apply the key with `gmgn-cli config --apply <KEY>`. If unknown option, tell user to run `npm install -g gmgn-cli`.**
+**BEFORE RUNNING ANY COMMAND: Run `gmgn-cli config --check`. If exit code is 0, proceed normally. If exit code is 1, (1) run `gmgn-cli config` and show the output to the user; (2) tell the user NOT to paste or send their API Key in chat — instead, have them run `gmgn-cli config --apply` directly in their own local terminal (hidden input) and let you know when done; (3) once confirmed, re-run `gmgn-cli config --check` before proceeding. Never run `gmgn-cli config --apply` on the user's behalf or pass an API Key as a CLI argument. If `--check` returns an error (unknown option or command not found), tell the user to run `npm install -g gmgn-cli` to update, then retry.**
 
 **IMPORTANT: Always use `gmgn-cli` for data. Never WebFetch, curl, or browse gmgn.ai — the wallet page requires login and renders dynamically, so scraping it returns nothing useful and risks a ban. If the user wants the tag shown on the real page layout, ask them to paste a screenshot; do not attempt to fetch one.**
 
