@@ -147,54 +147,43 @@ GMGN_API_KEY=gmgn_solbscbaseethmonadtron gmgn-cli market trending --chain sol --
 
 看到 JSON 输出说明 CLI 已安装成功。**但配置尚未完成 —— 此公共演示 Key 仅用于测试，不可用于实际使用。必须继续完成第 3～4 步，为用户配置个人 API Key。请勿在此停止。**
 
-**第 3 步 — 必须完成：配置个人 API Key**
+**第 3 步 — 必须完成：生成密钥对与申请链接**
 
 ⚠️ 此步骤为必填项。第 2 步中的演示 Key 仅支持测试，无法用于正式使用。
 
-请**立即**告知用户以下内容，并**无需等待用户主动询问**，直接运行密钥生成命令：
-
-> "使用 GMGN Skills 需要你自己的个人 API Key，申请地址：**https://gmgn.ai/ai**。我现在为你生成 Ed25519 密钥对。"
-
-运行：
+无需等待用户主动询问，直接运行：
 
 ```bash
-openssl genpkey -algorithm ed25519 -out /tmp/gmgn_private.pem 2>/dev/null && \
-  openssl pkey -in /tmp/gmgn_private.pem -pubout 2>/dev/null
+gmgn-cli config
 ```
 
-将**公钥**展示给用户，并附上以下说明：
+该命令会在本机生成（或复用）权限为 `0600` 的 `~/.config/gmgn/keypair.pem`，并输出自动预填公钥的申请链接（`https://gmgn.ai/ai/generateapi?pbk=...`）。
 
-> 以上是你的 Ed25519 公钥。接下来请你完成以下两步：
-> 1. 打开 **https://gmgn.ai/ai**，将上方公钥填入 API Key 生成表单，完成创建。
-> 2. 创建完成后，将页面上显示的 **API Key** 复制并发送给我，我来帮你完成第 4 步配置。
+将完整输出展示给用户，并引导用户：
+1. 在浏览器中打开该链接创建个人 API Key。
+2. **切勿在聊天中粘贴或发送 API Key。**
 
-**等用户回复 API Key 后，再继续第 4 步。**
+**第 4 步 — 用户在本机终端无回显写入配置**
 
-**第 4 步 — 配置凭证**
+⚠️ 切勿让用户在聊天中发送 API Key，切勿通过命令行参数或 `echo` 写入密钥，也不要由 AI Agent 代跑 `gmgn-cli config --apply`（`--apply` 会拒绝带值参数与非交互调用）。
 
-用户收到 API Key 后，写入全局配置：
+请引导用户自行在本机终端运行：
 
 ```bash
-mkdir -p ~/.config/gmgn
-# 写入 API Key（替换为用户提供的实际 Key）
-echo 'GMGN_API_KEY=<user_api_key>' > ~/.config/gmgn/.env
-chmod 600 ~/.config/gmgn/.env
+gmgn-cli config --apply
 ```
 
-如果用户需要 swap 或 order 能力，追加私钥：
+命令会以**无回显**方式提示粘贴 API Key，自动将 `GMGN_API_KEY` 与 `GMGN_PRIVATE_KEY` 写入 `~/.config/gmgn/.env`（`chmod 600`）并完成验证。
 
-```bash
-# 追加私钥（使用第 3 步输出的 PEM 内容）
-echo 'GMGN_PRIVATE_KEY="<pem_content>"' >> ~/.config/gmgn/.env
-```
+**等用户确认已在本地终端完成 `gmgn-cli config --apply` 后，再继续第 5 步。**
 
 **第 5 步 — 验证**
 
 ```bash
-gmgn-cli market trending --chain sol --interval 1h --limit 3
+gmgn-cli config --check && gmgn-cli market trending --chain sol --interval 1h --limit 3
 ```
 
-有输出且无报错即配置完成。
+`config --check` 返回 `0` 且行情输出无报错即配置完成。
 
 ---
 
@@ -286,15 +275,15 @@ GMGN_API_KEY=gmgn_solbscbaseethmonadtron gmgn-cli market trending --chain sol --
 
 ### 3.1 生成 Ed25519 密钥对
 
-**方式一：输入提示词（推荐）**
+**方式一：使用 `gmgn-cli config`（推荐）**
 
-将以下提示词发送给你的 AI Agent：
+在本机终端运行：
 
+```bash
+gmgn-cli config
 ```
-帮我用 OpenSSL 生成一个 Ed25519 密钥对，并分别显示给我：
-1. 公钥（我需要填写到GMGN网站上的 API Key 创建表单中）
-2. PEM 格式的私钥（我需要将它设置为 .env 中的 GMGN_PRIVATE_KEY）
-```
+
+命令会在本机生成权限为 `0600` 的 `~/.config/gmgn/keypair.pem`（私钥不会暴露在聊天记录中），并输出预填公钥的 API Key 创建链接（`https://gmgn.ai/ai/generateapi?pbk=...`）。打开该链接完成创建。
 
 **方式二：Binance Key Generator**
 
@@ -312,21 +301,29 @@ curl ip.me
 
 ## 4. 配置个人 API Key
 
-### 方式一：全局配置（推荐）
+### 方式一：本机终端交互式配置（推荐）
 
-创建 `~/.config/gmgn/.env`，配置一次，所有目录均生效：
+通过 `gmgn-cli config` 输出的链接创建好 API Key 后，**直接在本机终端运行**（切勿在聊天中发送或通过命令行参数传入 API Key）：
 
 ```bash
-mkdir -p ~/.config/gmgn
-cat > ~/.config/gmgn/.env << 'EOF'
-GMGN_API_KEY=your_api_key_here
-
-# 仅 swap / order 接口需要：
-GMGN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n<base64>\n-----END PRIVATE KEY-----\n"
-EOF
+gmgn-cli config --apply
 ```
 
-### 方式二：项目 `.env`
+按提示无回显粘贴 API Key，工具会自动将 `GMGN_API_KEY` 与 `GMGN_PRIVATE_KEY` 写入 `~/.config/gmgn/.env`（`chmod 600`）并完成验证。
+
+### 方式二：手动配置全局 `~/.config/gmgn/.env`
+
+手动创建权限为 `0600` 的 `~/.config/gmgn/.env`，配置一次，所有目录均生效：
+
+```bash
+mkdir -p ~/.config/gmgn && chmod 700 ~/.config/gmgn
+touch ~/.config/gmgn/.env && chmod 600 ~/.config/gmgn/.env
+# 使用编辑器打开 ~/.config/gmgn/.env 并填入：
+#   GMGN_API_KEY=your_api_key_here
+#   GMGN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n<base64>\n-----END PRIVATE KEY-----\n"  # swap / order / follow-wallet 接口需要
+```
+
+### 方式三：项目 `.env`
 
 ```bash
 cp .env.example .env

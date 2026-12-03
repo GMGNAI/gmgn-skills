@@ -141,54 +141,43 @@ GMGN_API_KEY=gmgn_solbscbaseethmonadtron gmgn-cli market trending --chain sol --
 
 If JSON output appears, the CLI is installed correctly. **Setup is NOT yet complete — this is a public demo key for testing only. You must continue to Steps 3–4 to configure the user's personal API key. Do not stop here.**
 
-**Step 3 — REQUIRED: Set up personal API key**
+**Step 3 — REQUIRED: Generate key pair and API key link**
 
 ⚠️ This step is mandatory. The demo key in Step 2 supports testing only and is not for actual use.
 
-Immediately tell the user the following, then run the key generation command **without waiting for them to ask**:
-
-> "To use GMGN Skills, you need your own API key from **https://gmgn.ai/ai**. I'm generating an Ed25519 key pair for you now."
-
-Run:
+Run `gmgn-cli config` **without waiting for the user to ask**:
 
 ```bash
-openssl genpkey -algorithm ed25519 -out /tmp/gmgn_private.pem 2>/dev/null && \
-  openssl pkey -in /tmp/gmgn_private.pem -pubout 2>/dev/null
+gmgn-cli config
 ```
 
-Show the **public key** to the user with the following instructions:
+This creates (or reuses) `~/.config/gmgn/keypair.pem` with `0600` permissions locally and prints a pre-filled `https://gmgn.ai/ai/generateapi?pbk=...` link.
 
-> This is your Ed25519 public key. Please complete these two steps:
-> 1. Go to **https://gmgn.ai/ai**, paste the public key above into the API Key creation form, and submit.
-> 2. Once created, copy the **API Key** shown on the page and send it back to me — I'll handle Step 4 configuration for you.
+Show the complete output to the user and instruct them to:
+1. Open the link in their browser and create their personal API Key.
+2. **Do NOT paste or send the API Key in chat.**
 
-**Wait for the user to reply with their API Key before continuing to Step 4.**
+**Step 4 — User applies API Key directly in local terminal**
 
-**Step 4 — Configure credentials**
+⚠️ Never ask the user to send their API Key in chat, never pass an API Key as a CLI argument or via `echo`, and never run `gmgn-cli config --apply` on the user's behalf (`--apply` rejects arguments and non-interactive calls).
 
-After the user receives their API key, write it to the global config:
+Ask the user to open their own local terminal and run:
 
 ```bash
-mkdir -p ~/.config/gmgn
-# Write API key (replace with the actual key the user provides)
-echo 'GMGN_API_KEY=<user_api_key>' > ~/.config/gmgn/.env
-chmod 600 ~/.config/gmgn/.env
+gmgn-cli config --apply
 ```
 
-If the user also needs swap or order capability, append the private key:
+The command prompts for the API Key with **hidden (no-echo) input**, writes both `GMGN_API_KEY` and `GMGN_PRIVATE_KEY` to `~/.config/gmgn/.env` (`chmod 600`), and verifies the credentials automatically.
 
-```bash
-# Append private key (use the PEM content from Step 3)
-echo 'GMGN_PRIVATE_KEY="<pem_content>"' >> ~/.config/gmgn/.env
-```
+**Wait for the user to confirm they have finished running `gmgn-cli config --apply` before continuing to Step 5.**
 
 **Step 5 — Verify**
 
 ```bash
-gmgn-cli market trending --chain sol --interval 1h --limit 3
+gmgn-cli config --check && gmgn-cli market trending --chain sol --interval 1h --limit 3
 ```
 
-If output appears without error, setup is complete.
+If `config --check` exits `0` and market data appears without error, setup is complete.
 
 ---
 
@@ -282,15 +271,15 @@ The public key in step 2 is for testing only. Apply for your own API key at **ht
 
 ### 3.1 Generate an Ed25519 Key Pair
 
-**Option 1 — Ask your AI agent (recommended)**
+**Option 1 — Using `gmgn-cli config` (recommended)**
 
-Send this prompt to your agent:
+Run in your local terminal:
 
+```bash
+gmgn-cli config
 ```
-Generate an Ed25519 key pair for me using OpenSSL and show me:
-1. The public key (I need to fill it in the GMGN API Key application form)
-2. The private key in PEM format (I need to set it as GMGN_PRIVATE_KEY in my .env)
-```
+
+This generates `~/.config/gmgn/keypair.pem` (`0600`) locally without exposing your private key in chat, and prints a pre-filled API Key creation link (`https://gmgn.ai/ai/generateapi?pbk=...`). Open the link to create your API Key.
 
 **Option 2 — Binance Key Generator**
 
@@ -308,21 +297,29 @@ curl ip.me
 
 ## 4. Configure Your API Key
 
-### Option 1: Global config (recommended)
+### Option 1: Interactive local setup (recommended)
 
-Create `~/.config/gmgn/.env` once — works from any directory:
+After creating your API Key via the link from `gmgn-cli config`, run in your own local terminal (never send your API Key in chat or pass it as a CLI argument):
 
 ```bash
-mkdir -p ~/.config/gmgn
-cat > ~/.config/gmgn/.env << 'EOF'
-GMGN_API_KEY=your_api_key_here
-
-# Required for swap / order only:
-GMGN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n<base64>\n-----END PRIVATE KEY-----\n"
-EOF
+gmgn-cli config --apply
 ```
 
-### Option 2: Project `.env`
+Paste your API Key at the hidden (no-echo) prompt. This writes `GMGN_API_KEY` and `GMGN_PRIVATE_KEY` to `~/.config/gmgn/.env` (`chmod 600`) and verifies the credentials automatically.
+
+### Option 2: Manual global config (`~/.config/gmgn/.env`)
+
+Create `~/.config/gmgn/.env` manually with `0600` permissions — works from any directory:
+
+```bash
+mkdir -p ~/.config/gmgn && chmod 700 ~/.config/gmgn
+touch ~/.config/gmgn/.env && chmod 600 ~/.config/gmgn/.env
+# Open ~/.config/gmgn/.env in your editor and set:
+#   GMGN_API_KEY=your_api_key_here
+#   GMGN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n<base64>\n-----END PRIVATE KEY-----\n"  # required for swap / order / follow-wallet
+```
+
+### Option 3: Project `.env`
 
 ```bash
 cp .env.example .env
