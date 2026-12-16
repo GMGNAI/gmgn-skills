@@ -39,7 +39,7 @@ Use the `gmgn-cli` tool to query wallet portfolio data based on the user's reque
 | `portfolio info` | Wallets and main currency balances bound to the API Key |
 | `portfolio holdings` | Wallet token holdings with P&L |
 | `portfolio activity` | Transaction history |
-| `portfolio stats` | Trading statistics (supports batch) |
+| `portfolio stats` | Trading statistics for a single wallet |
 | `portfolio profits` | Batch wallet P&L for 1–100 wallets |
 | `portfolio token-balance` | Token balance for a specific token |
 | `portfolio created-tokens` | Tokens created by a developer wallet, with market cap and ATH info |
@@ -119,10 +119,6 @@ gmgn-cli portfolio stats --chain sol --wallet <wallet_address>
 # Trading stats for 30 days
 gmgn-cli portfolio stats --chain sol --wallet <wallet_address> --period 30d
 
-# Batch stats for multiple wallets
-gmgn-cli portfolio stats --chain sol \
-  --wallet <wallet_1> --wallet <wallet_2>
-
 # Batch P&L for multiple wallets (default 7d)
 gmgn-cli portfolio profits --chain sol \
   --wallet <wallet_1> --wallet <wallet_2>
@@ -194,6 +190,7 @@ The activity response includes a `next` field. Pass it to `--cursor` to fetch th
 
 | Option | Description |
 |--------|-------------|
+| `--wallet <address>` | Single wallet address (required; one wallet per request) |
 | `--period <period>` | Stats period: `7d` / `30d` (default `7d`) |
 
 ## `portfolio profits` Options
@@ -213,7 +210,7 @@ than as an error.
 
 | Route | Top-level shape | Where the rows are |
 |-------|-----------------|--------------------|
-| `portfolio stats` | bare object (array for batch) | the object itself |
+| `portfolio stats` | bare object | the object itself |
 | `portfolio profits` | `{"list": [ {…} ]}` | `list[0]` — a single row, still inside an array |
 | `portfolio activity` | `{"activities": [...], "next": …}` | `activities` — **not** `list` |
 | `portfolio holdings` | `{"list": [...], "next": …}` | `list` — **not** `holdings` |
@@ -273,7 +270,7 @@ Rows come back under **`activities`**, with a `next` cursor for pagination.
 
 ### `portfolio stats` — Key Fields
 
-The response is an object (or array for batch). Key fields:
+The response is a single object. Key fields:
 
 | Field | Description |
 |-------|-------------|
@@ -413,12 +410,12 @@ PnL Ratio:       {pnl}x
 [Identity:       {common.name or common.twitter_username} | Tags: {common.tags}]
 ```
 
-Show the `[Identity: ...]` line only if `common` is present in the response. For batch queries (multiple wallets), present one summary block per wallet.
+Show the `[Identity: ...]` line only if `common` is present in the response.
 
 ## Notes
 
 - `portfolio holdings` uses **critical auth** (`GMGN_API_KEY` + `GMGN_PRIVATE_KEY` required — CLI signs the request automatically). All other portfolio commands use exist auth (API Key only, no signature required).
-- `portfolio stats` supports multiple `--wallet` flags for batch queries
+- `portfolio stats` accepts a single `--wallet` per request; for batch P&L across 1–100 wallets use `portfolio profits`, or call `portfolio stats` once per wallet when win rate or native balance is needed
 - Use `--raw` to get single-line JSON for further processing
 - **Input validation** — Wallet and token addresses are validated against the expected chain format at runtime (sol: base58 32–44 chars; bsc/base/eth: `0x` + 40 hex digits). The CLI exits with an error on invalid input.
 - For follow-wallet, KOL, and Smart Money trade records, use the `gmgn-track` skill (`track follow-wallet` / `track kol` / `track smartmoney`)

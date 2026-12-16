@@ -1,8 +1,17 @@
-import { Command } from "commander";
+import { Command, InvalidArgumentError } from "commander";
 import { OpenApiClient } from "../client/OpenApiClient.js";
 import { getConfig } from "../config.js";
 import { exitOnError, printResult } from "../output.js";
 import { validateAddress, validateReadChain } from "../validate.js";
+
+function parseSingleWallet(value: string, previous: string | undefined): string {
+  if (previous !== undefined) {
+    throw new InvalidArgumentError(
+      "`portfolio stats` accepts only one --wallet address. Query wallets individually or use `portfolio profits` for batch P&L (up to 100 wallets)."
+    );
+  }
+  return value;
+}
 
 export function registerPortfolioCommands(program: Command): void {
   const portfolio = program.command("portfolio").description("Wallet portfolio commands");
@@ -70,14 +79,15 @@ export function registerPortfolioCommands(program: Command): void {
 
   portfolio
     .command("stats")
-    .description("Get wallet trading statistics (supports multiple wallets)")
+    .description("Get trading statistics for a single wallet")
+    .allowExcessArguments(false)
     .requiredOption("--chain <chain>", "Chain: sol / bsc / base / eth / arbitrum / hyperevm / robinhood / arc / stable / avalanche / elysium")
-    .requiredOption("--wallet <address...>", "Wallet address(es), repeatable")
+    .requiredOption("--wallet <address>", "Wallet address (single wallet only)", parseSingleWallet)
     .option("--period <period>", "Stats period: 7d / 30d", "7d")
     .option("--raw", "Output raw JSON")
     .action(async (opts) => {
       validateReadChain(opts.chain);
-      for (const w of opts.wallet as string[]) validateAddress(w, opts.chain, "--wallet");
+      validateAddress(opts.wallet, opts.chain, "--wallet");
       const client = new OpenApiClient(getConfig());
       const data = await client.getWalletStats(opts.chain, opts.wallet, opts.period).catch(exitOnError);
       printResult(data, opts.raw);
