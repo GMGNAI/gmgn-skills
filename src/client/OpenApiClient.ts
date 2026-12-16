@@ -444,10 +444,10 @@ export class OpenApiClient {
     });
   }
 
-  async getWalletStats(chain: string, walletAddresses: string[], period = "7d"): Promise<unknown> {
+  async getWalletStats(chain: string, walletAddress: string, period = "7d"): Promise<unknown> {
     return this.authExistRequest("GET", "/v1/user/wallet_stats", {
       chain,
-      wallet_address: walletAddresses,
+      wallet_address: walletAddress,
       period,
     });
   }

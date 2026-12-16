@@ -108,10 +108,13 @@ Copy-trade estimate (last 30d completed trades):
 When the user wants to compare multiple smart money wallets:
 
 ```bash
-# Batch stats — compare up to 10 wallets at once
-gmgn-cli portfolio stats --chain <chain> \
+# Batch-screen P&L for up to 100 wallets first
+gmgn-cli portfolio profits --chain <chain> \
   --wallet <addr1> --wallet <addr2> --wallet <addr3> \
   --period 30d
+
+# Then query full stats (winrate, native balance, pnl_stat) one wallet at a time
+gmgn-cli portfolio stats --chain <chain> --wallet <addr1> --period 30d
 ```
 
 Rank wallets by composite score. Suggested weights:
@@ -124,7 +127,7 @@ To discover active smart money wallets to compare, first run:
 ```bash
 gmgn-cli track smartmoney --chain <chain>
 ```
-Extract unique wallet addresses from the results, then batch-query their stats.
+Extract unique wallet addresses from the results, batch-screen P&L with `portfolio profits`, then query `portfolio stats` per shortlisted wallet.
 
 ---
 

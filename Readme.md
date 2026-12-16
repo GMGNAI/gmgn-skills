@@ -512,8 +512,8 @@ gmgn-cli portfolio holdings --chain sol --wallet <addr>
 # Activity
 gmgn-cli portfolio activity --chain sol --wallet <addr>
 
-# Stats (supports multiple wallets)
-gmgn-cli portfolio stats --chain sol --wallet <addr1> --wallet <addr2>
+# Stats (single wallet)
+gmgn-cli portfolio stats --chain sol --wallet <addr>
 
 # P&L (supports 1–100 wallets and 1d/7d/30d/all periods)
 gmgn-cli portfolio profits --chain sol --wallet <addr1> --wallet <addr2> --period 7d

@@ -212,19 +212,21 @@ npx gmgn-cli portfolio activity \
 
 ## portfolio stats
 
-Query wallet trading statistics. Supports batch queries.
+Query trading statistics for a single wallet. For batch P&L queries across multiple wallets (up to 100), use `portfolio profits`.
 
 ```bash
 npx gmgn-cli portfolio stats \
   --chain <chain> \
-  --wallet <wallet_address_1> [--wallet <wallet_address_2>] \
+  --wallet <wallet_address> \
+  [--period 7d|30d] \
   [--raw]
 ```
 
 | Option | Required | Description |
 |--------|----------|-------------|
 | `--chain` | Yes | `sol` / `bsc` / `base` / `eth` / `arbitrum` / `hyperevm` / `robinhood` / `arc` / `stable` / `avalanche` / `elysium` |
-| `--wallet` | Yes | Wallet address (repeatable for batch queries) |
+| `--wallet` | Yes | Single wallet address (one wallet per request) |
+| `--period` | No | Stats period: `7d` / `30d` (default `7d`) |
 
 ---
 
