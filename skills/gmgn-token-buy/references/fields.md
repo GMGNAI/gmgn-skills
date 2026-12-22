@@ -16,7 +16,7 @@
 | 安全审查 | `gmgn-cli token security --chain <链> --address <CA> --raw` | 见下 |
 | gas + 原生币价 | `gmgn-cli gas-price --chain <链> --raw` | 见下 |
 
-`gas-price` 是**顶层**命令，不在 `swap` 或 `market` 下面。查不到某条链时报"需手填"，不要换命令硬试。
+`gas-price` 是**顶层**命令，不在 `swap` 或 `market` 下面。仅 Plus / Pro 付费套餐可用（Free 返回 `403 PLAN_UPGRADE_REQUIRED`）。若返回 403 或查不到某条链，报"需手填"，不要重试或换命令硬试。
 
 ## `market search` 字段映射（一次调用拿全部候选）
 
