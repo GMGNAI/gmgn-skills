@@ -69,10 +69,10 @@ Use the `gmgn-cli` tool to submit a token swap or query an existing order. `GMGN
 | Sub-command | Description |
 |-------------|-------------|
 | `swap` | Submit a token swap |
-| `multi-swap` | Submit token swaps across multiple wallets concurrently (up to 100) |
+| `multi-swap` | Submit token swaps across multiple wallets concurrently (up to 100 wallets; or up to 20 unique wallets with `--multi-mev-protect` bundle mode on `sol` / `bsc`) |
 | `order quote` | Get a swap quote (no transaction submitted; exist auth — API Key only, no private key needed) |
 | `order get` | Query order status |
-| `gas-price` | Query recommended gas price (low / average / high tiers) for any chain; exist auth (API Key only) |
+| `gas-price` | Query recommended gas and priority/tip fee tiers for any chain (Plus / Pro plans; exist auth — API Key only) |
 | `order strategy create` | Create a limit/strategy order (requires private key) |
 | `order strategy list` | List strategy orders (requires private key) |
 | `order strategy cancel` | Cancel a strategy order (requires private key) |
@@ -107,13 +107,13 @@ All swap-related routes used by this skill use GMGN's plan-based leaky bucket: F
 | Command | Route | Weight |
 |---------|-------|--------|
 | `swap` | `POST /v1/trade/swap` | 10 |
-| `multi-swap` | `POST /v1/trade/multi_swap` | 10 |
+| `multi-swap` | `POST /v1/trade/multi_swap` | 10 (bundle mode `--multi-mev-protect`: dedicated Plus `0.2 QPS` / Pro `0.5 QPS` / global `10 QPS`) |
 | `order quote` | `GET /v1/trade/quote` | 10 |
 | `order get` | `GET /v1/trade/query_order` | 5 |
 | `order strategy create` | `POST /v1/trade/strategy/create` | 5 |
 | `order strategy cancel` | `POST /v1/trade/strategy/cancel` | 2 |
 | `order strategy list` | `GET /v1/trade/strategy/orders` | 1 |
-| `gas-price` | `GET /v1/trade/gas_price` | 1 |
+| `gas-price` | `GET /v1/trade/gas_price` | Dedicated (Plus `0.5 QPS` / Pro `1.0 QPS` / global `100 QPS`; Free returns `403 PLAN_UPGRADE_REQUIRED`) |
 
 When a request returns `429`:
 
@@ -126,7 +126,7 @@ When a request returns `429`:
 - For `RATE_LIMIT_EXCEEDED` or `RATE_LIMIT_BANNED`, repeated requests during the cooldown can extend the ban by 5 seconds each time, up to 5 minutes.
 - On `RATE_LIMIT_BANNED_MAX`, the ban has hit the 5-minute ceiling because requests kept arriving during the cooldown. Stop **all** GMGN calls for this task (not just the failing one) and tell the user the exact reset time; any request before `reset_at` resets the ban to 5 minutes again.
 - On `403 PLAN_UPGRADE_REQUIRED`, the endpoint costs more rate-limit weight than the user's plan capacity, so it can never succeed on this plan — do not retry or wait. Tell the user the endpoint is unavailable on their current plan and show the `upgrade_message` from the response (it contains the upgrade link `https://gmgn.ai/ai?chain=bsc&tab=paid_plans`).
-- `POST /v1/trade/swap` also has an error-count limiter. Repeatedly triggering the same business error, especially `40003701` (insufficient token balance), can return `ERROR_RATE_LIMIT_BLOCKED`. When this happens, do not retry until the reset time and fix the underlying request first.
+- `POST /v1/trade/swap` and `POST /v1/trade/multi_swap` also have an error-count limiter. Repeatedly triggering the same business error — especially `40003701` (insufficient token balance) or `40003715` (`multi_mev_protect` bundle precondition not satisfied on SOL) — can return `ERROR_RATE_LIMIT_BLOCKED`. When this happens, do not retry until the reset time and fix the underlying request first.
 
 ## `swap` Usage
 
@@ -345,6 +345,27 @@ gmgn-cli multi-swap \
   --tip-fee 0.00001 \
   --condition-orders '[{"order_type":"profit_stop","side":"sell","price_scale":"100","sell_ratio":"100"},{"order_type":"loss_stop","side":"sell","price_scale":"50","sell_ratio":"100"}]'
 
+# SOL multi-wallet anti-MEV bundle swap (up to 20 unique wallets; requires tip_fee >= 0.00001 SOL)
+gmgn-cli multi-swap \
+  --chain sol \
+  --accounts <addr1>,<addr2> \
+  --input-token So11111111111111111111111111111111111111112 \
+  --output-token <token_address> \
+  --input-amount '{"<addr1>":"10000000","<addr2>":"20000000"}' \
+  --slippage 30 \
+  --tip-fee 0.001 \
+  --multi-mev-protect
+
+# BSC multi-wallet anti-MEV bundle instant buy (up to 20 unique wallets)
+gmgn-cli multi-swap \
+  --chain bsc \
+  --accounts <0xaddr1>,<0xaddr2> \
+  --input-token 0x0000000000000000000000000000000000000000 \
+  --output-token <token_address> \
+  --input-amount '{"<0xaddr1>":"10000000000000000","<0xaddr2>":"20000000000000000"}' \
+  --slippage 30 \
+  --multi-mev-protect
+
 # ETH multi-wallet swap (EIP-1559 gas)
 gmgn-cli multi-swap \
   --chain eth \
@@ -361,7 +382,7 @@ gmgn-cli multi-swap \
 | Parameter | Required | Chain | Description |
 |-----------|----------|-------|-------------|
 | `--chain` | Yes | all | `sol` / `bsc` / `base` / `eth` / `arbitrum` / `hyperevm` / `robinhood` / `arc` / `stable` / `avalanche` |
-| `--accounts` | Yes | all | Comma-separated wallet addresses (1–100, all must be bound to the API Key) |
+| `--accounts` | Yes | all | Comma-separated wallet addresses (1–100, or 1–20 unique addresses when `--multi-mev-protect` is set; all must be bound to the API Key) |
 | `--input-token` | Yes | all | Input token contract address |
 | `--output-token` | Yes | all | Output token contract address |
 | `--input-amount` | No* | all | JSON map of `wallet_address → input amount` (smallest unit). One of `--input-amount`, `--input-amount-bps`, or `--output-amount` is required. |
@@ -370,6 +391,7 @@ gmgn-cli multi-swap \
 | `--slippage <n>` | No | all | Slippage tolerance as an integer 0–100, e.g. `30` = 30%. Mutually exclusive with `--auto-slippage`. |
 | `--auto-slippage` | No | all | Enable automatic slippage. |
 | `--anti-mev` | No | sol / bsc / eth | Enable anti-MEV protection. Not supported on `base`. |
+| `--multi-mev-protect` | No | `sol` / `bsc` | Enable multi-wallet anti-MEV bundle submission (default `false`). Only supported on `sol` and `bsc` (other chains return 400). Caps `--accounts` to **20 unique wallets** (no duplicates). **SOL**: submits via HelloMoon Bundle (4 txs/bundle, forced simulation; requires `tip_fee >= 0.00001` SOL per tx and disallows WSOL→SOL, otherwise the whole batch returns `40003715`). **BSC**: applies to instant buy only (`bundleOnly`). Dedicated rate limit: Plus `0.2 QPS` (1 req / 5s), Pro `0.5 QPS` (1 req / 2s), global `10 QPS`. |
 | `--priority-fee <sol>` | No | `sol` | Priority fee in SOL. Required when using `--condition-orders` on SOL. |
 | `--tip-fee <amount>` | No | `sol` / `bsc` | Tip fee (SOL in SOL / BSC in BNB). Required when using `--condition-orders` on SOL. |
 | `--gas-price <gwei>` | No | `bsc` / `base` / `eth` | Gas price in gwei. Required when using `--condition-orders` on BSC. Mutually exclusive with `--gas-level`. |
@@ -442,22 +464,27 @@ Response fields are shared with `swap` — see [`swap` / `order get` Response Fi
 
 ## `gas-price` Usage
 
-Query recommended gas price tiers for any chain. API Key only — no signature or private key required.
+Query recommended gas and priority/tip fee tiers for any chain. API Key only — no signature or private key required. **Paid plans only (Plus / Pro)** — Free plans receive `403 PLAN_UPGRADE_REQUIRED`. Dedicated rate limit: Plus `0.5 QPS` (1 req / 2s), Pro `1.0 QPS` (1 req / 1s), global `100 QPS` (2s L1 cache; no account ban on overflow).
 
 ```bash
 gmgn-cli gas-price --chain eth
 gmgn-cli gas-price --chain bsc
 gmgn-cli gas-price --chain base
 gmgn-cli gas-price --chain sol
+gmgn-cli gas-price --chain robinhood
 ```
 
 ### `gas-price` Response Fields
 
-All fields are omitempty — fields unsupported by a chain are omitted. Units are chain-native (wei for EVM chains; lamports / chain-native for SOL).
+All fields are omitempty — fields unsupported by a chain are omitted. Units are chain-native (wei for EVM chains; SOL for SOL fee fields).
 
 | Field                    | Type    | Description |
 | ------------------------ | ------- | ----------- |
 | `chain`                  | string  | Chain identifier |
+| `prio`                   | string  | SOL recommended priority fee (SOL) |
+| `tip`                    | string  | SOL recommended tip fee (SOL) |
+| `prio_mev`               | string  | SOL anti-MEV recommended priority fee (SOL) |
+| `tip_mev`                | string  | SOL anti-MEV recommended tip fee (SOL) |
 | `auto`                   | string  | Automatic gas price |
 | `auto_mev`               | string  | Anti-MEV automatic gas price |
 | `last_block`             | int64   | Latest block number |
@@ -465,13 +492,14 @@ All fields are omitempty — fields unsupported by a chain are omitted. Units ar
 | `average`                | string  | Average-priority gas price |
 | `low`                    | string  | Low-priority gas price |
 | `suggest_base_fee`       | string  | Suggested base fee |
-| `high_prio_fee`          | string  | High-priority fee |
+| `high_prio_fee`          | string  | High-priority fee (available on Robinhood PGA / EIP-1559 chains) |
 | `average_prio_fee`       | string  | Average-priority fee |
 | `low_prio_fee`           | string  | Low-priority fee |
 | `high_prio_fee_mixed`    | string  | High mixed priority fee |
 | `average_prio_fee_mixed` | string  | Average mixed priority fee |
 | `low_prio_fee_mixed`     | string  | Low mixed priority fee |
 | `native_token_usd_price` | float32 | Native token USD price |
+| `eth_usd_price`          | float32 | Compatibility alias for `native_token_usd_price` |
 | `high_estimate_time`     | int64   | Estimated confirmation time for high tier (seconds) |
 | `average_estimate_time`  | int64   | Estimated confirmation time for average tier (seconds) |
 | `low_estimate_time`      | int64   | Estimated confirmation time for low tier (seconds) |

@@ -127,6 +127,7 @@ export interface MultiSwapParams {
   input_amount_bps?: Record<string, string>;
   output_amount?: Record<string, string>;
   swap_mode?: string;
+  multi_mev_protect?: boolean;
   slippage?: number;
   auto_slippage?: boolean;
   is_anti_mev?: boolean;

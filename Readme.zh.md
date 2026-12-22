@@ -639,13 +639,14 @@ gmgn-cli order quote \
 # 查询订单状态
 gmgn-cli order get --chain sol --order-id <order-id>
 
-# 查询实时 Gas 价格（支持全链）
+# 查询实时 Gas 与 SOL 优先费/Tip（支持全链；仅 Plus / Pro 付费套餐）
 gmgn-cli gas-price --chain sol
 gmgn-cli gas-price --chain eth
 gmgn-cli gas-price --chain bsc
 gmgn-cli gas-price --chain base
+gmgn-cli gas-price --chain robinhood
 
-# 多钱包并发 Swap
+# 多钱包并发 Swap（最多 100 个钱包）
 gmgn-cli multi-swap \
   --chain sol \
   --accounts <addr1>,<addr2> \
@@ -653,6 +654,17 @@ gmgn-cli multi-swap \
   --output-token <output-token-addr> \
   --input-amount '{"<addr1>":"1000000","<addr2>":"2000000"}' \
   --slippage 30
+
+# 多钱包防插单 Bundle 捆绑交易（仅支持 sol / bsc，最多 20 个不重复钱包；SOL 需 --tip-fee >= 0.00001）
+gmgn-cli multi-swap \
+  --chain sol \
+  --accounts <addr1>,<addr2> \
+  --input-token So11111111111111111111111111111111111111112 \
+  --output-token <output-token-addr> \
+  --input-amount '{"<addr1>":"10000000","<addr2>":"20000000"}' \
+  --slippage 30 \
+  --tip-fee 0.001 \
+  --multi-mev-protect
 ```
 
 > `order quote` 在 `sol` / `bsc` / `base` / `eth` 上都走关键鉴权，必须配置 `GMGN_PRIVATE_KEY`。
