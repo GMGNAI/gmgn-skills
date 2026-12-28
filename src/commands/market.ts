@@ -6,7 +6,7 @@ import { validateAddress, validateReadChain, validateSearchChain, normalizeSearc
 
 const unsupportedSignalTypes = new Set([14, 15, 16]);
 // Mirrors dto.TokenSignalChains in gmgn-openapi-service (google-api rejects hyperevm).
-const TOKEN_SIGNAL_CHAINS = ["sol", "bsc", "base", "eth", "arbitrum", "robinhood", "arc", "stable", "avalanche", "elysium"];
+const TOKEN_SIGNAL_CHAINS = ["sol", "bsc", "base", "eth", "arbitrum", "robinhood", "arc", "stable", "avalanche", "elysium", "ink", "xlayer"];
 
 // Parse token age string. If a unit suffix is present (s/m), use it as-is.
 // Bare numbers (no unit) are treated as minutes with a warning.
@@ -38,7 +38,7 @@ export function registerMarketCommands(program: Command): void {
   market
     .command("kline")
     .description("Get token K-line (candlestick) data")
-    .requiredOption("--chain <chain>", "Chain: sol / bsc / base / eth / arbitrum / hyperevm / robinhood / arc / stable / avalanche / elysium")
+    .requiredOption("--chain <chain>", "Chain: sol / bsc / base / eth / arbitrum / hyperevm / robinhood / arc / stable / avalanche / elysium / ink / xlayer")
     .requiredOption("--address <address>", "Token contract address")
     .requiredOption("--resolution <resolution>", "Candlestick resolution: 1s (Pro only) / 30s / 1m / 5m / 15m / 1h / 4h / 1d")
     .option("--from <timestamp>", "Start time (Unix seconds)", parseInt)
@@ -63,7 +63,7 @@ export function registerMarketCommands(program: Command): void {
   const trendingCmd = market
     .command("trending")
     .description("Get trending token swap data")
-    .requiredOption("--chain <chain>", "Chain: sol / bsc / base / eth / arbitrum / hyperevm / robinhood / arc / stable / avalanche / elysium")
+    .requiredOption("--chain <chain>", "Chain: sol / bsc / base / eth / arbitrum / hyperevm / robinhood / arc / stable / avalanche / elysium / ink / xlayer")
     .requiredOption("--interval <interval>", "Time interval: 1m / 5m / 1h / 6h / 24h")
     .option("--limit <n>", "Number of results (default 100, max 100)", parseInt)
     .option("--order-by <field>", "Sort field: default / volume / swaps / marketcap / holder_count / price / change1h / ... (see docs for full list)")
@@ -108,7 +108,7 @@ export function registerMarketCommands(program: Command): void {
   const trenchesCmd = market
     .command("trenches")
     .description("Get Trenches token data (new creation, near completion, completed)")
-    .requiredOption("--chain <chain>", "Chain: sol / bsc / base / eth / arbitrum / hyperevm / robinhood / arc / stable / avalanche / elysium")
+    .requiredOption("--chain <chain>", "Chain: sol / bsc / base / eth / arbitrum / hyperevm / robinhood / arc / stable / avalanche / elysium / ink / xlayer")
     .option("--type <type...>", "Categories to query, repeatable: new_creation / near_completion / completed (default: all three)")
     .option("--launchpad-platform <platform...>", "Launchpad platform filter, repeatable (default: the server's per-chain default platform list)")
     .option("--limit <n>", "Max results per category, max 80 (default: 80)", parseInt)
@@ -169,7 +169,7 @@ export function registerMarketCommands(program: Command): void {
   market
     .command("signal")
     .description("Query token signals (price spikes, smart money buys, large buys, etc.) — max 50 results per group")
-    .requiredOption("--chain <chain>", "Chain: sol / bsc / base / eth / arbitrum / robinhood / arc / stable / avalanche / elysium (hyperevm not supported)")
+    .requiredOption("--chain <chain>", "Chain: sol / bsc / base / eth / arbitrum / robinhood / arc / stable / avalanche / elysium / ink / xlayer (hyperevm not supported)")
     .option("--signal-type <n...>", "Signal type(s), repeatable: 1–13, 17–21 (default: all supported types)", (v: string, acc: number[]) => { acc.push(parseInt(v, 10)); return acc; }, [] as number[])
     .option("--mc-min <usd>", "Min market cap at trigger time (USD)", parseFloat)
     .option("--mc-max <usd>", "Max market cap at trigger time (USD)", parseFloat)
@@ -230,7 +230,7 @@ export function registerMarketCommands(program: Command): void {
   const hotSearchesCmd = market
     .command("hot-searches")
     .description("Get the hot-search ranking (most-searched tokens) for one or more chains")
-    .option("--chain <chain...>", "Chain(s), repeatable: sol / bsc / base / eth / arbitrum / hyperevm / robinhood / arc / stable / avalanche / elysium (default: all default chains)")
+    .option("--chain <chain...>", "Chain(s), repeatable: sol / bsc / base / eth / arbitrum / hyperevm / robinhood / arc / stable / avalanche / elysium / ink / xlayer (default: all default chains)")
     .option("--interval <interval>", "Time window: 1m / 5m / 1h / 6h / 24h (default 24h)", "24h")
     .option("--limit <n>", "Max results per chain (default 500)", parseInt)
     .option("--filter <tag...>", "Boolean filter tags, repeatable. sol defaults: renounced / frozen; EVM defaults: not_honeypot / verified / renounced")

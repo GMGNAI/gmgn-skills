@@ -1,7 +1,7 @@
 ---
 name: gmgn-contract-dd
 description: "Contract due-diligence score for one token address — contract safety, holder structure and price action combined into a single 0-100 composite, capped by GMGN's own rug label, where every deduction names the field it read and an absent field is never a passing check. Use when the user wants one verdict number rather than fields: 尽调, CA 尽调, 给这个币打个分, 这个币安全吗, 能不能买, 有没有貔貅, is this token safe, rug check, honeypot check, due-diligence score, score this contract, or pastes a bare token contract address. A bare address may equally be a wallet — Step 0 resolves which and hands wallets to gmgn-wallet-analysis. Prefer this over gmgn-token whenever the ask is a verdict rather than a field dump; the raw fields themselves — price, market cap, liquidity, holder and trader lists, the unscored security fields — are gmgn-token, chip structure is gmgn-holder-analysis, chart-pattern naming is gmgn-kline-pattern. Buy intent narrows to this skill only when the ask is a bare address: the input is --address, and no name is ever resolved here. When the user names the token instead — 帮我买 200u 的 PENGU, XX 能不能买, 能不能冲, 我想梭, buy me $500 of BONK — or wants a position size, gmgn-token-buy owns it, because picking the one right contract out of the same-name copycats and sizing slippage and gas are both outside this skill's input. That skill calls this one for the safety verdict rather than replacing it, so a bare address with no name and no amount still scores here exactly as before."
-argument-hint: "--chain <sol|bsc|base|eth|arbitrum|hyperevm|robinhood|arc|stable|avalanche|elysium> --address <token_address>"
+argument-hint: "--chain <sol|bsc|base|eth|arbitrum|hyperevm|robinhood|arc|stable|avalanche|elysium|ink|xlayer> --address <token_address>"
 metadata:
   cliHelp: "gmgn-cli token security --help"
 ---
@@ -51,9 +51,9 @@ Nothing else. Do not call swap, order, or cooking commands from this skill.
 
 ## Supported Chains
 
-`sol` · `bsc` · `base` · `eth` · `arbitrum` · `hyperevm` · `robinhood` · `arc` · `stable`
+`sol` · `bsc` · `base` · `eth` · `arbitrum` · `hyperevm` · `robinhood` · `arc` · `stable` · `avalanche` · `elysium` · `ink` · `xlayer`
 
-The GMGN API itself accepts 13 chains on all three of these endpoints (the nine above plus `tron`, `monad`, `megaeth`, and `xlayer`), but `gmgn-cli` hard-validates the chain argument and exits 1 on anything outside the nine. If the user asks for one of the other four, say plainly that the CLI gates it, not the API.
+The GMGN API itself may accept additional chains (such as `tron`, `monad`, and `megaeth`), but `gmgn-cli` hard-validates the chain argument and exits 1 on anything outside the thirteen above. If the user asks for an unsupported chain, say plainly that the CLI gates it, not the API.
 
 ## Prerequisites
 
@@ -64,7 +64,7 @@ The GMGN API itself accepts 13 chains on all three of these endpoints (the nine 
 
 | Parameter | Required | Notes |
 |-----------|----------|-------|
-| `--chain` | yes | One of the nine above |
+| `--chain` | yes | One of the supported chains above |
 | `--address` | yes | Token contract address, validated below |
 | `--resolution` | no | `15m` is the default this skill scores on |
 | `--raw` | no | Always pass it — single-line JSON is what you parse |

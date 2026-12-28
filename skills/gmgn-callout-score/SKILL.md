@@ -40,7 +40,7 @@ description: >-
   same coin or whether he called it first (no per-token caller list exists in the CLI, so
   it is not computable at all); how much he staked on a call (readable only in the
   unfilterable global feed); anything older than 30 days (callout record covers 30d only).
-argument-hint: "--chain <sol|bsc|eth|base|megaeth|hyperevm|tron|monad|xlayer|robinhood|arbitrum|arc|stable> --wallet <caller_address> | --handle <twitter_username>"
+argument-hint: "--chain <sol|bsc|eth|base|megaeth|hyperevm|tron|monad|xlayer|robinhood|arbitrum|arc|stable|avalanche|elysium|ink> --wallet <caller_address> | --handle <twitter_username>"
 metadata:
   cliHelp: "gmgn-cli callout record --help"
 ---
@@ -127,10 +127,10 @@ read this table before using any of them.
 ## Supported chains
 
 `sol` / `bsc` / `eth` / `base` / `megaeth` / `hyperevm` / `tron` / `monad` / `xlayer` /
-`robinhood` / `arbitrum` / `arc` / `stable` for `callout record`.
+`robinhood` / `arbitrum` / `arc` / `stable` / `avalanche` / `elysium` / `ink` for `callout record`.
 
 The conduct axis additionally needs `portfolio activity` and `portfolio stats`, which cover
-`sol` / `bsc` / `base` / `eth` / `arbitrum` / `hyperevm` / `robinhood` / `arc` / `stable` / `avalanche` / `elysium`.
+`sol` / `bsc` / `base` / `eth` / `arbitrum` / `hyperevm` / `robinhood` / `arc` / `stable` / `avalanche` / `elysium` / `ink` / `xlayer`.
 On a chain outside that set, report the selection axis only and say the conduct axis is
 unavailable on this chain.
 
