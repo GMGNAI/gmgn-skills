@@ -31,7 +31,7 @@ Use the `gmgn-cli` tool to query token information based on the user's request.
 - **Honeypot** — A token where buy transactions succeed but sell transactions always fail. User funds become permanently trapped. Only detectable on BSC/Base (`is_honeypot`); not applicable on SOL.
 - **Renounced (mint / freeze / ownership)** — The developer has permanently given up that authority. On SOL: `renounced_mint` (cannot create new supply) and `renounced_freeze_account` (cannot freeze wallets) both `true` is the safe baseline. On EVM: `owner_renounced` `"yes"` means no admin backdoors.
 - **rug_ratio** — A 0–1 risk score estimating the likelihood of a rug pull. Values above `0.3` are high-risk. Do not treat as a binary safe/unsafe flag — use in combination with other signals.
-- **Bonding curve** — Price discovery mechanism used by launchpads (e.g. Pump.fun, letsbonk). Token price rises as more is bought. When the curve fills, the token "graduates" to an open DEX pool. `is_on_curve: true` means the token has not graduated yet.
+- **Bonding curve** — Price discovery mechanism used by launchpads (e.g. Pump.fun, letsbonk). Token price rises as more is bought. When the curve fills, the token "graduates" to an open DEX pool. Check `launchpad_status` (`0` = on bonding curve / not migrated, `1` = graduated to external DEX, `2` = filled and paused awaiting migration) and `launchpad_progress` on `token info`. (Do not use `is_on_curve` on `token holders` / `token traders` for this — `is_on_curve` is a Solana wallet Ed25519 curve check.)
 - **Wallet tags** — GMGN-assigned labels on wallets: `smart_degen` (smart money), `renowned` (KOL), `sniper` (launched at token open), `bundler` (bot-bundled buy), `rat_trader` (insider/sneak trading). Use `--tag` to filter `token holders` / `token traders` by these labels.
 
 ## Sub-commands
@@ -163,7 +163,7 @@ The response has five nested objects: `pool`, `dev`, `link`, `stat`, `wallet_tag
 | `biggest_pool_address` | Address of the main liquidity pool |
 | `og` | Whether the token is flagged as an OG token (`true` / `false`) |
 | `launchpad` | Launchpad identifier (e.g. `pump`, `moonshot`) |
-| `launchpad_status` | Launchpad state: `0` = not opened, `1` = live, `2` = migrated |
+| `launchpad_status` | Launchpad state: `0` = on bonding curve / not migrated (also `0` for non-launchpad or direct-DEX tokens), `1` = graduated and migrated to external DEX, `2` = filled and paused awaiting migration |
 | `launchpad_progress` | Launchpad bonding-curve progress (0–1) |
 | `launchpad_platform` | Launchpad platform name |
 | `migrated_pool` | Pool address after migration |
@@ -389,7 +389,7 @@ The response is an object with a `list` array. Each item in `list` represents on
 | `amount_cur` | Same as `balance` — current token amount held |
 | `usd_value` | USD value of current holdings at current price |
 | `amount_percentage` | Ratio of total supply held (0–1); e.g. `0.05` = 5% |
-| `is_on_curve` | `true` = still on bonding curve (pump.fun pre-graduation); `false` = open market |
+| `is_on_curve` | Wallet address Ed25519 curve check (on Solana, `true` = standard EOA wallet, `false` = PDA / program account; always `true` on non-Solana chains; unrelated to token bonding curves) |
 | `is_new` | Whether this is a newly created wallet |
 | `is_suspicious` | Whether this wallet is flagged as suspicious |
 | `transfer_in` | Whether the current holding was received via transfer (not bought) |

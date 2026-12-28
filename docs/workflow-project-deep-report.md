@@ -69,7 +69,7 @@ Assess:
 - **Liquidity depth:** > $100k = healthy; $10k–$100k = thin; < $10k = high exit slippage
 - **Pool age:** older pool = more stable price history
 - **DEX:** recognized exchange (Raydium, Uniswap v3, PancakeSwap) = better
-- **Bonding curve status** (`is_on_curve`): if still on curve, token has not graduated — higher volatility window
+- **Launchpad graduation status** (`launchpad_status` / `launchpad_progress` from `token info`): `0` = still on bonding curve (not graduated — higher volatility window), `1` = graduated to external DEX, `2` = filled and paused awaiting migration
 
 **Liquidity score (0–2):**
 - +1 if liquidity > $50k

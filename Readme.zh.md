@@ -64,7 +64,7 @@ SOL / BSC / Base / ETH 多链数据每次查询均为实时，支持多参数个
 - **疑似内幕持仓比**（`suspected_insider_hold_rate`）
 - **新钱包占比**（`fresh_wallet_rate`）
 - **Rug 风险评分**（0–1）+ 貔貅检测 + 对倒洗盘识别
-- **Bonding Curve 状态**（`is_on_curve`）— 代币是否已毕业到开放 DEX
+- **发射台毕业状态**（`launchpad_status`、`launchpad_progress`）— 代币处于内盘/未迁移（`0`）、已毕业迁移至外盘 DEX（`1`）或打满暂停/等待迁移中（`2`）
 
 ### 4. 可以用 GMGN Skills 做什么
 
