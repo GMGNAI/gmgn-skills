@@ -741,7 +741,7 @@ def cwidth(cp):
 
 NATIVE = {"sol": "SOL", "bsc": "BNB", "eth": "ETH", "base": "ETH", "arc": "ARC",
           "arbitrum": "ETH", "robinhood": "ETH", "hyperevm": "HYPE", "stable": "USDT0",
-          "avalanche": "AVAX", "elysium": "HYPE"}
+          "avalanche": "AVAX", "elysium": "HYPE", "ink": "ETH", "xlayer": "OKB"}
 
 
 def usd_exact(v):

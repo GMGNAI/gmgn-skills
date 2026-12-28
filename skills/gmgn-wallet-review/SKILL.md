@@ -41,9 +41,9 @@ top fix reach the output. Don't add lines, badges or numbers unless the user ask
 The address and chain go straight into shell commands, so check them first. Never
 "fix up" a string to make it pass.
 
-- **Chain** must be one of `sol bsc base eth arbitrum hyperevm robinhood arc stable avalanche elysium`.
+- **Chain** must be one of `sol bsc base eth arbitrum hyperevm robinhood arc stable avalanche elysium ink xlayer`.
   A base58 address is `sol`. A `0x…` address could be on any EVM chain: if the user named one,
-  use it; otherwise find it with the probe in Step 0a. `avalanche` and `elysium` are used only when
+  use it; otherwise find it with the probe in Step 0a. `avalanche`, `elysium`, `ink`, and `xlayer` are used only when
   the user names them — the probe below does not sweep them.
 - **Address**: EVM must match `^0x[0-9a-fA-F]{40}$`. Solana must match
   `^[1-9A-HJ-NP-Za-km-z]{32,44}$`. Anything else (spaces, quotes, `;`, `$`, a leading `-`) → say

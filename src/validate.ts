@@ -3,8 +3,9 @@
 const VALID_CHAINS = new Set(["sol", "bsc", "base", "eth", "arbitrum", "hyperevm", "robinhood", "arc", "stable", "avalanche" /*, "monad" */]);
 // Chains the read-only commands accept (token / market / portfolio / track):
 // every trade chain plus chains the server serves read-only. Mirrors
-// dto.marketChains. elysium (Kinetiq's HyperEVM L2) has no trading yet.
-const READ_CHAINS = new Set([...VALID_CHAINS, "elysium"]);
+// dto.marketChains. elysium (Kinetiq's HyperEVM L2), ink (Kraken OP Stack L2),
+// and xlayer (OKX X Layer) have no trading yet.
+const READ_CHAINS = new Set([...VALID_CHAINS, "elysium", "ink", "xlayer"]);
 const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const POSITIVE_INT_RE = /^\d+$/;
@@ -24,7 +25,7 @@ export function validateChain(chain: string): void {
   }
 }
 
-/** Like validateChain, for read-only commands: also accepts read-only chains such as elysium. */
+/** Like validateChain, for read-only commands: also accepts read-only chains such as elysium / ink / xlayer. */
 export function validateReadChain(chain: string): void {
   if (!READ_CHAINS.has(chain)) {
     console.error(
@@ -95,7 +96,7 @@ export function validatePercent(value: number): void {
 // Keep the two lists independent.
 const CALLOUT_CHAINS = new Set([
   "sol", "bsc", "eth", "base", "megaeth", "hyperevm",
-  "tron", "monad", "xlayer", "robinhood", "arbitrum", "arc", "stable", "avalanche", "elysium",
+  "tron", "monad", "xlayer", "robinhood", "arbitrum", "arc", "stable", "avalanche", "elysium", "ink",
 ]);
 const CALLOUT_MAX_CHAINS = 20;
 const CALLOUT_MAX_LIMIT = 50;
@@ -137,7 +138,7 @@ export function validateNonNegativeDecimal(value: string, label: string): void {
 // Search is deliberately more permissive about chains than the other commands:
 // the endpoint accepts the literal "all" plus any chain the platform currently has
 // enabled — including ones the core commands don't support yet (tron / monad /
-// megaeth / xlayer / hyperevm). A stale local allowlist would reject valid
+// megaeth). A stale local allowlist would reject valid
 // searches, so shape-check only and let the server be the authority.
 const SEARCH_CHAIN_RE = /^[a-z][a-z0-9_]{1,19}$/;
 
