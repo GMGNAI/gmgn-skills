@@ -61,7 +61,7 @@ No more scraping web pages or getting blocked by Cloudflare. Query all the profe
 - **Suspected insider hold rate** (`suspected_insider_hold_rate`)
 - **Fresh wallet ratio** (`fresh_wallet_rate`)
 - **Rug ratio score** (0–1) + honeypot detection + wash-trade flag
-- **Bonding curve status** (`is_on_curve`) — whether the token has graduated to open DEX
+- **Launchpad graduation status** (`launchpad_status`, `launchpad_progress`) — whether the token is still on a bonding curve (`0`), graduated to an external DEX (`1`), or filled/paused awaiting migration (`2`)
 
 ### 4. What you can do with GMGN Skills
 
