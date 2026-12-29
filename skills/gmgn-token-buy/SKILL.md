@@ -70,7 +70,7 @@ metadata:
 - **单币尽调固定 4 个请求，与同名候选有多少个无关。** `market search` 一次就带回每个候选的池子/量/笔数/持有人/存续时长，排序与粗筛全在这一份结果里做完；**不要给每个候选各打一次 `token info`**。只有最终锁定的那一个才继续。
 - **只覆盖 9 条链**：`sol` `eth` `bsc` `base` `arbitrum` `hyperevm` `robinhood` `arc` `stable`。这是刻意的边界——只在能做完整 GMGN 搜币+行情+安检的链上下单。其余链的处理见第 0 步与 `## Rules` 第 4–6 条。
 - 全是读接口，只需 API Key，不需要私钥（私钥只有 gmgn-swap 下单才用）。凭证由 CLI 自己管，本技能不读、不存、不传。
-- 被限流（`RATE_LIMIT_BANNED`）时读 `reset_at` 等到解封再试，**期间绝不重试**——每重试一次封禁延长 5 秒。
+- 被限流（`429`）时读 `Retry-After` / `X-RateLimit-Reset` 或响应体 `reset_at` 等到恢复后再试：Plus / Pro 为平滑漏桶 `RATE_LIMIT_EXCEEDED`（不封禁、不续期），Free / Demo 触发 `RATE_LIMIT_BANNED` 时**期间绝不重试**——每重试一次封禁延长 5 秒（上限 5 分钟）。
 - 用户明确要求跳过某一项筛选（"我知道它没开源，照买"）时，把该项标为**用户已知悉并豁免**，其余项照常执行，并在订单卡里显式列出被豁免的项。
 - 命令跑完只是拿到数字，**报告是你写的**：用用户的语言，按 `## Display Templates` 的形状输出那张订单卡。
 

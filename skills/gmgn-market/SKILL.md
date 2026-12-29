@@ -25,7 +25,7 @@ Use the `gmgn-cli` tool to query K-line data for a token, browse trending tokens
 
 - **`volume` vs `amount` (kline)** — Naming is counterintuitive. `volume` = USD dollar value of trades; `amount` = token units traded. For a token priced at $0.0002, these differ by 5,000×. Always use `volume` for "how much USD was traded" and `amount` for "how many tokens changed hands."
 
-- **`rug_ratio`** — A 0–1 score estimating rug pull likelihood. Values above `0.3` are high-risk. Do not treat as binary — combine with `top_10_holder_rate`, `dev_team_hold_rate`, and `is_honeypot` for a full picture.
+- **`rug_ratio`** — A 0–1 score estimating rug pull likelihood. Values above `0.3` are high-risk. **Note on `0`:** a value of `0` may mean either genuinely low rug risk or that the score has not yet been computed / is unavailable for this token or chain (common on newly created tokens and some non-Solana chains). Never treat `0` alone as proof of safety — combine with `top_10_holder_rate`, `dev_team_hold_rate`, and `is_honeypot` for a full picture.
 
 - **`smart_degen_count` / `renowned_count`** — Number of platform-tagged smart money wallets (`smart_degen`) and KOL wallets (`renowned`) holding or trading this token. High values are bullish signals. These are GMGN-tagged wallet lists, not user-defined.
 
@@ -81,11 +81,11 @@ When a request returns `429`:
 
 - On `RATE_LIMIT_EXCEEDED`, tell the user exactly: `已达到当前套餐的限频上限，点击 https://gmgn.ai/ai?chain=bsc&tab=paid_plans 升级套餐，获得更高速率限制`. Show this upgrade guidance at most once per user task. Do not repeat it for subsequent `RATE_LIMIT_BANNED` responses during the same cooldown.
 
-- Read `X-RateLimit-Reset` from the response headers. It is a Unix timestamp in seconds that marks when the limit is expected to reset.
-- If the response body contains `reset_at` (e.g., `{"code":429,"error":"RATE_LIMIT_BANNED","message":"...","reset_at":1775184222}`), extract `reset_at` — it is the Unix timestamp when the ban lifts (typically 5 minutes). Convert to local time and tell the user exactly when they can retry.
+- Read `Retry-After` or `X-RateLimit-Reset` from the response headers (`X-RateLimit-Reset` is a Unix timestamp in seconds that marks when the bucket refills or the cooldown ends). Rate-limited responses (including the dedicated `1s` K-line lane) also include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Cost`, and `X-RateLimit-Tier`.
+- **Plus / Pro plans**: exceeding the bucket returns smooth leaky-bucket `429 RATE_LIMIT_EXCEEDED` only — no account-level ban or 5-second rolling extension. Wait until `Retry-After` / `X-RateLimit-Reset` (`reset_at`) and resume.
+- **Free / Demo plans**: exceeding the bucket triggers a temporary ban (`RATE_LIMIT_BANNED`). If the response body contains `reset_at` (e.g., `{"code":429,"error":"RATE_LIMIT_BANNED","message":"...","reset_at":1775184222}`), extract `reset_at`, convert to local time, and tell the user exactly when they can retry. Repeated requests during the cooldown extend the ban by 5 seconds each time, up to 5 minutes. Do not spam retries.
 - The CLI may wait and retry once automatically when the remaining cooldown is short. If it still fails, stop and tell the user the exact retry time instead of sending more requests.
-- For `RATE_LIMIT_EXCEEDED` or `RATE_LIMIT_BANNED`, repeated requests during the cooldown can extend the ban by 5 seconds each time, up to 5 minutes. Do not spam retries.
-- On `RATE_LIMIT_BANNED_MAX`, the ban has hit the 5-minute ceiling because requests kept arriving during the cooldown. Stop **all** GMGN calls for this task (not just the failing one) and tell the user the exact reset time; any request before `reset_at` resets the ban to 5 minutes again.
+- On `RATE_LIMIT_BANNED_MAX` (Free / Demo), the ban has hit the 5-minute ceiling because requests kept arriving during the cooldown. Stop **all** GMGN calls for this task (not just the failing one) and tell the user the exact reset time; any request before `reset_at` resets the ban to 5 minutes again.
 - On `403 PLAN_UPGRADE_REQUIRED`, the endpoint costs more rate-limit weight than the user's plan capacity, so it can never succeed on this plan — do not retry or wait. Tell the user the endpoint is unavailable on their current plan and show the `upgrade_message` from the response (it contains the upgrade link `https://gmgn.ai/ai?chain=bsc&tab=paid_plans`).
 
 ## `market kline` Parameters
@@ -422,7 +422,7 @@ The response is `data.rank` — an array of rank items. Each item represents one
 | `buy_tax` / `sell_tax` | all | Tax rate — empty string means `0` (no tax) |
 | `burn_status` | all | Liquidity burn status (e.g. `"none"`, `"burn"`) |
 | `top_10_holder_rate` | all | Top 10 wallets concentration (0–1) |
-| `rug_ratio` | all | Rug pull risk score (0–1) |
+| `rug_ratio` | all | Rug pull risk score (0–1); note that `0` may mean either low risk or uncomputed/unavailable for this token or chain |
 | `is_wash_trading` | all | Wash trading detected (`true` / `false`) |
 | `rat_trader_amount_rate` | all | Ratio of insider/sneak trading volume |
 | `bundler_rate` | all | Ratio of bundle bot trading volume |
@@ -703,7 +703,7 @@ gmgn-cli market trenches --chain sol --type new_creation \
 | `renounced_mint` | SOL | Whether mint authority is renounced (SOL-specific concept; always `false` on EVM chains) |
 | `renounced_freeze_account` | SOL | Whether freeze authority is renounced (SOL-specific concept; always `false` on EVM chains) |
 | `burn_status` | all | Liquidity burn status |
-| `rug_ratio` | all | Rug pull risk ratio |
+| `rug_ratio` | all | Rug pull risk ratio (0–1); note that `0` may mean either low risk or uncomputed/unavailable (common on newly created tokens and some chains) |
 | `top_10_holder_rate` | all | Top 10 holders concentration ratio |
 | `rat_trader_amount_rate` | all | Insider / sneak trading volume ratio |
 | `bundler_trader_amount_rate` | all | Bundle trading volume ratio |

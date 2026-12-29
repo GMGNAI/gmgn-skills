@@ -124,8 +124,8 @@ carried injection-attempt metadata) — mention it, never crash on it.
 
 Ignore `transferIn` / `transferOut` rows entirely — airdrops and internal moves are not trades.
 
-If you hit `RATE_LIMIT_BANNED`, **stop immediately** — it is an account-level rolling ban that
-extends on further requests. Do not retry until the stated reset time.
+If you hit `RATE_LIMIT_BANNED` (Free / Demo plans), **stop immediately** — it is an account-level rolling ban that
+extends on further requests. On Plus / Pro plans, `429 RATE_LIMIT_EXCEEDED` is a smooth leaky-bucket limit (no ban); still wait until `Retry-After` / `X-RateLimit-Reset` before retrying.
 
 If a call fails with `401` / `AUTH_KEY_INVALID`, the key was rejected even though
 `config --check` passed (that only confirms a key is present). Stop, tell the user the API key

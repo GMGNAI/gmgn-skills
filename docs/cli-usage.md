@@ -979,9 +979,14 @@ Token creation is asynchronous. Poll `order get` with the returned `order_id` if
 
 All business routes are protected by GMGN's leaky-bucket limiter. Current production behavior is:
 
-- plan-based `rate`/`capacity`: Free `5/5`, Plus `20/20`, Pro `50/50`; each route charges its own weight
-- every limited `429` response includes `X-RateLimit-Reset`
-- `X-RateLimit-Reset` is a Unix timestamp in seconds, representing when the current cooldown is expected to end
+- plan-based `rate`/`capacity`: Free `5/5`, Plus `20/20`, Pro `50/50`; each route charges its own weight (some routes also use dedicated lanes, such as `1s` K-line, `GET /v1/trade/gas_price`, `POST /v1/trade/strategy/cancel`, and `POST /v1/trade/multi_swap` bundle checks)
+- every rate-limited response (including dedicated lanes) carries:
+  - `X-RateLimit-Limit` — bucket capacity
+  - `X-RateLimit-Remaining` — remaining budget after this request (floored; `0` when banned)
+  - `X-RateLimit-Cost` — actual weight charged for the caller's tier
+  - `X-RateLimit-Tier` — resolved plan tier label (`free` / `plus` / `pro` / `demo` / `degraded`)
+- every limited `429` response also includes `Retry-After` and `X-RateLimit-Reset` (Unix timestamp in seconds marking when the bucket refills or cooldown ends); `RATE_LIMIT_EXCEEDED` bodies include `remaining`, `limit`, and `weight`
+- direct OpenAPI callers can inspect their live tier, main-bucket remaining budget, ban state, dedicated-lane limits, and effective per-route weights via read-only `GET /v1/user/quota` (weight `1`)
 
 CLI behavior:
 
@@ -991,11 +996,11 @@ CLI behavior:
 
 Important notes:
 
-- `RATE_LIMIT_EXCEEDED` and `RATE_LIMIT_BANNED` are request-frequency limits. Continuing to send requests during the cooldown can extend the ban by 5 seconds each time, up to 5 minutes.
+- **Plus / Pro plans (smooth 429, no ban):** exceeding the bucket returns `429 RATE_LIMIT_EXCEEDED` with the exact leaky-bucket refill `Retry-After` / `X-RateLimit-Reset` (`reset_at`). Paid plans do **not** receive account-level bans or 5-second rolling ban extensions.
+- **Free / Demo plans (cooldown ban):** exceeding the bucket triggers a temporary cooldown ban (`RATE_LIMIT_BANNED`). Continuing to send requests during the cooldown extends the ban by 5 seconds each time, up to 5 minutes (`RATE_LIMIT_BANNED_MAX`). On `RATE_LIMIT_BANNED_MAX`, stop all requests until `reset_at` (every request sent before then resets the ban to 5 minutes; the CLI never auto-retries it).
+- **Ban-exempt order cancellation:** `POST /v1/trade/strategy/cancel` (`gmgn-cli order strategy cancel`) runs on a dedicated ban-exempt lane (Free `5/10`, Plus `20/40`, Pro `50/100`, weight `1`) that bypasses the main bucket and account bans, so resting orders can always be cancelled.
 - `ERROR_RATE_LIMIT_BLOCKED` is an error-count block on `POST /v1/trade/swap`. It is triggered by repeatedly hitting the same business error and should be treated as "fix the request first, then retry after reset".
-- `RATE_LIMIT_BANNED_MAX` means continued requests pushed the ban to its 5-minute ceiling. Stop all requests until `reset_at`; every request sent before then resets the ban to 5 minutes. The CLI never auto-retries it.
 - `PLAN_UPGRADE_REQUIRED` (HTTP 403) means the route's weight exceeds the plan's bucket capacity (for example Free calling `swap`, `multi-swap`, `order quote` or `track follow-wallet`). It can never succeed on the current plan, so it is not retried and does not trigger a ban; the CLI prints the upgrade link.
-- Every rate-limited response carries `X-RateLimit-Limit` (plan capacity) and `X-RateLimit-Remaining` (budget left after this request); `RATE_LIMIT_EXCEEDED` bodies also include `remaining`, `limit` and `weight`.
 
 ---
 
@@ -1010,9 +1015,9 @@ Important notes:
 | `AUTH_TIMESTAMP_EXPIRED` | 401 | Timestamp is outside the valid window (±5s) |
 | `AUTH_CLIENT_ID_REPLAYED` | 401 | client_id replayed within 7s |
 | `AUTH_REPLAY_CHECK_UNAVAILABLE` | 503 | Anti-replay Redis unavailable (signed auth only) |
-| `RATE_LIMIT_EXCEEDED` | 429 | Rate limit exceeded |
-| `RATE_LIMIT_BANNED` | 429 | Temporarily banned due to repeated rate limit violations |
-| `RATE_LIMIT_BANNED_MAX` | 429 | Ban reached the 5-minute ceiling; stop all requests until `reset_at` |
+| `RATE_LIMIT_EXCEEDED` | 429 | Rate limit exceeded (Plus/Pro: smooth leaky-bucket backoff via `Retry-After` / `X-RateLimit-Reset`, no ban) |
+| `RATE_LIMIT_BANNED` | 429 | Temporarily banned due to repeated rate limit violations (Free/Demo tiers) |
+| `RATE_LIMIT_BANNED_MAX` | 429 | Ban reached the 5-minute ceiling; stop all requests until `reset_at` (Free/Demo tiers) |
 | `PLAN_UPGRADE_REQUIRED` | 403 | Endpoint unavailable on the current plan (weight exceeds plan capacity); upgrade required |
 | `ERROR_RATE_LIMIT_BLOCKED` | 429 | Temporarily blocked after repeated business errors on `swap` |
 | `TRADE_WALLET_MISMATCH` | 403 | `--from` address does not match the wallet bound to the API Key |

@@ -30,7 +30,7 @@ Use the `gmgn-cli` tool to query token information based on the user's request.
 - **KOL (`renowned`)** — Known influencer, fund, or public figure wallets, tagged by GMGN. Their positions are publicly tracked.
 - **Honeypot** — A token where buy transactions succeed but sell transactions always fail. User funds become permanently trapped. Only detectable on BSC/Base (`is_honeypot`); not applicable on SOL.
 - **Renounced (mint / freeze / ownership)** — The developer has permanently given up that authority. On SOL: `renounced_mint` (cannot create new supply) and `renounced_freeze_account` (cannot freeze wallets) both `true` is the safe baseline. On EVM: `owner_renounced` `"yes"` means no admin backdoors.
-- **rug_ratio** — A 0–1 risk score estimating the likelihood of a rug pull. Values above `0.3` are high-risk. Do not treat as a binary safe/unsafe flag — use in combination with other signals.
+- **rug_ratio** — A 0–1 risk score estimating the likelihood of a rug pull. Values above `0.3` are high-risk. **Note on `0`:** a value of `0` may mean either genuinely low rug risk or that the score has not yet been computed / is unavailable for this token or chain — never treat `0` alone as proof of safety; always combine with contract checks, holder concentration, and dev holding status.
 - **Bonding curve** — Price discovery mechanism used by launchpads (e.g. Pump.fun, letsbonk). Token price rises as more is bought. When the curve fills, the token "graduates" to an open DEX pool. Check `launchpad_status` (`0` = on bonding curve / not migrated, `1` = graduated to external DEX, `2` = filled and paused awaiting migration) and `launchpad_progress` on `token info`. (Do not use `is_on_curve` on `token holders` / `token traders` for this — `is_on_curve` is a Solana wallet Ed25519 curve check.)
 - **Wallet tags** — GMGN-assigned labels on wallets: `smart_degen` (smart money), `renowned` (KOL), `sniper` (launched at token open), `bundler` (bot-bundled buy), `rat_trader` (insider/sneak trading). Use `--tag` to filter `token holders` / `token traders` by these labels.
 
@@ -69,11 +69,11 @@ When a request returns `429`:
 
 - On `RATE_LIMIT_EXCEEDED`, tell the user exactly: `已达到当前套餐的限频上限，点击 https://gmgn.ai/ai?chain=bsc&tab=paid_plans 升级套餐，获得更高速率限制`. Show this upgrade guidance at most once per user task. Do not repeat it for subsequent `RATE_LIMIT_BANNED` responses during the same cooldown.
 
-- Read `X-RateLimit-Reset` from the response headers. It is a Unix timestamp in seconds that marks when the limit is expected to reset.
-- If the response body contains `reset_at` (e.g., `{"code":429,"error":"RATE_LIMIT_BANNED","message":"...","reset_at":1775184222}`), extract `reset_at` — it is the Unix timestamp when the ban lifts (typically 5 minutes). Convert to local time and tell the user exactly when they can retry.
+- Read `Retry-After` or `X-RateLimit-Reset` from the response headers (`X-RateLimit-Reset` is a Unix timestamp in seconds that marks when the bucket refills or the cooldown ends). Rate-limited responses also include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Cost`, and `X-RateLimit-Tier`.
+- **Plus / Pro plans**: exceeding the bucket returns smooth leaky-bucket `429 RATE_LIMIT_EXCEEDED` only — no account-level ban or 5-second rolling extension. Wait until `Retry-After` / `X-RateLimit-Reset` (`reset_at`) and resume.
+- **Free / Demo plans**: exceeding the bucket triggers a temporary ban (`RATE_LIMIT_BANNED`). If the response body contains `reset_at` (e.g., `{"code":429,"error":"RATE_LIMIT_BANNED","message":"...","reset_at":1775184222}`), extract `reset_at`, convert to local time, and tell the user exactly when they can retry. Repeated requests during the cooldown extend the ban by 5 seconds each time, up to 5 minutes. Do not spam retries.
 - The CLI may wait and retry once automatically when the remaining cooldown is short. If it still fails, stop and tell the user the exact retry time instead of sending more requests.
-- For `RATE_LIMIT_EXCEEDED` or `RATE_LIMIT_BANNED`, repeated requests during the cooldown can extend the ban by 5 seconds each time, up to 5 minutes. Do not spam retries.
-- On `RATE_LIMIT_BANNED_MAX`, the ban has hit the 5-minute ceiling because requests kept arriving during the cooldown. Stop **all** GMGN calls for this task (not just the failing one) and tell the user the exact reset time; any request before `reset_at` resets the ban to 5 minutes again.
+- On `RATE_LIMIT_BANNED_MAX` (Free / Demo), the ban has hit the 5-minute ceiling because requests kept arriving during the cooldown. Stop **all** GMGN calls for this task (not just the failing one) and tell the user the exact reset time; any request before `reset_at` resets the ban to 5 minutes again.
 - On `403 PLAN_UPGRADE_REQUIRED`, the endpoint costs more rate-limit weight than the user's plan capacity, so it can never succeed on this plan — do not retry or wait. Tell the user the endpoint is unavailable on their current plan and show the `upgrade_message` from the response (it contains the upgrade link `https://gmgn.ai/ai?chain=bsc&tab=paid_plans`).
 
 ## Parameters — `token info` / `token security` / `token pool`
@@ -155,6 +155,7 @@ The response has five nested objects: `pool`, `dev`, `link`, `stat`, `wallet_tag
 | `circulating_supply` | Circulating supply |
 | `max_supply` | Maximum supply |
 | `price` | **Object** — price and trading stats (see `price` Object below). Access current price as `price.price`. |
+| `native_token_usd_price` | Optional string — current USD price of the chain's native gas token (e.g. SOL / BNB / ETH); omitted when temporarily unavailable. Useful for quoting/sizing without an extra `gas-price` call. |
 | `liquidity` | Total liquidity in USD (from biggest pool) |
 | `holder_count` | Number of unique token holders |
 | `logo` | Token logo image URL |
@@ -346,7 +347,7 @@ FeeShareHolder fields (each item in `platform_data.list`):
 
 | Field | Description |
 |-------|-------------|
-| `rug_ratio` | Rug pull risk score (0–1); higher = more risky |
+| `rug_ratio` | Rug pull risk score (0–1); higher = more risky. Note: `0` may indicate either low risk or an uncomputed/unavailable score on this token or chain — verify alongside other security fields. |
 | `is_wash_trading` | Whether wash trading activity is detected (`true` / `false`) |
 | `rat_trader_amount_rate` | Ratio of volume from sneak/insider trading |
 | `bundler_trader_amount_rate` | Ratio of volume from bundle trading (bot-driven) |
@@ -637,7 +638,7 @@ After fetching `token security` and `token info`, apply this scoring card to giv
 | `owner_renounced` | `"yes"` | `"unknown"` | `"no"` |
 | `renounced_mint` (SOL) | `true` | — | `false` |
 | `renounced_freeze_account` (SOL) | `true` | — | `false` |
-| `rug_ratio` | `< 0.10` | `0.10–0.30` | `> 0.30` |
+| `rug_ratio` | `< 0.10` (note: `0` can also mean uncomputed/unavailable — check other signals) | `0.10–0.30` | `> 0.30` |
 | `top_10_holder_rate` | `< 0.20` | `0.20–0.50` | `> 0.50` |
 | `creator_token_status` | `creator_close` | — | `creator_hold` |
 | `buy_tax` / `sell_tax` | `0` | `0.01–0.05` | `> 0.10` |

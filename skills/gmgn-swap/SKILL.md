@@ -102,29 +102,29 @@ Currency tokens are the base/native assets of each chain. They are used to buy o
 
 ## Rate Limit Handling
 
-All swap-related routes used by this skill use GMGN's plan-based leaky bucket: Free `5/5`, Plus `20/20`, Pro `50/50` (rate/capacity). Sustained throughput is roughly `tier rate ÷ weight` requests/second, and the max burst is roughly `floor(tier capacity ÷ weight)`.
+Standard swap-related routes used by this skill use GMGN's plan-based leaky bucket: Free `5/5`, Plus `20/20`, Pro `50/50` (rate/capacity). Sustained throughput is roughly `tier rate ÷ weight` requests/second, and the max burst is roughly `floor(tier capacity ÷ weight)`. `POST /v1/trade/strategy/cancel` and `GET /v1/trade/gas_price` use dedicated rate-limit lanes. Every rate-limited response includes `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Cost` (actual weight charged for your tier), and `X-RateLimit-Tier`.
 
-| Command | Route | Weight |
-|---------|-------|--------|
-| `swap` | `POST /v1/trade/swap` | 10 |
-| `multi-swap` | `POST /v1/trade/multi_swap` | 10 |
-| `order quote` | `GET /v1/trade/quote` | 10 |
-| `order get` | `GET /v1/trade/query_order` | 5 |
-| `order strategy create` | `POST /v1/trade/strategy/create` | 5 |
-| `order strategy cancel` | `POST /v1/trade/strategy/cancel` | 2 |
-| `order strategy list` | `GET /v1/trade/strategy/orders` | 1 |
-| `gas-price` | `GET /v1/trade/gas_price` | 1 |
+| Command | Route | Plus / Pro Weight | Free Weight / Limit |
+|---------|-------|-------------------|---------------------|
+| `swap` | `POST /v1/trade/swap` | 10 | `403 PLAN_UPGRADE_REQUIRED` (weight 10 > capacity 5) |
+| `multi-swap` | `POST /v1/trade/multi_swap` | 10 | `403 PLAN_UPGRADE_REQUIRED` (weight 10 > capacity 5) |
+| `order quote` | `GET /v1/trade/quote` | 3 | `403 PLAN_UPGRADE_REQUIRED` (weight 11 > capacity 5) |
+| `order get` | `GET /v1/trade/query_order` | 2 | 5 |
+| `order strategy create` | `POST /v1/trade/strategy/create` | 5 | 5 |
+| `order strategy cancel` | `POST /v1/trade/strategy/cancel` | 1 (dedicated ban-exempt lane: Plus `20/40`, Pro `50/100`) | 1 (dedicated ban-exempt lane: Free `5/10`; bypasses main bucket & account bans) |
+| `order strategy list` | `GET /v1/trade/strategy/orders` | 1 | 1 |
+| `gas-price` | `GET /v1/trade/gas_price` | 1 (dedicated lane) | 1 (dedicated lane) |
 
 When a request returns `429`:
 
 - On `RATE_LIMIT_EXCEEDED`, tell the user exactly: `已达到当前套餐的限频上限，点击 https://gmgn.ai/ai?chain=bsc&tab=paid_plans 升级套餐，获得更高速率限制`. Show this upgrade guidance at most once per user task. Do not repeat it for subsequent `RATE_LIMIT_BANNED` responses during the same cooldown.
 
-- Read `X-RateLimit-Reset` from the response headers. It is a Unix timestamp in seconds that marks when the limit is expected to reset.
-- If the response body contains `reset_at` (e.g., `{"code":429,"error":"RATE_LIMIT_BANNED","message":"...","reset_at":1775184222}`), extract `reset_at` — it is the Unix timestamp when the ban lifts (typically 5 minutes). Convert to local time and tell the user exactly when they can retry.
+- Read `Retry-After` or `X-RateLimit-Reset` from the response headers (`X-RateLimit-Reset` is a Unix timestamp in seconds that marks when the bucket refills or the cooldown ends).
+- **Plus / Pro plans**: exceeding the bucket returns smooth leaky-bucket `429 RATE_LIMIT_EXCEEDED` only — there is **no** account-level ban and **no** 5-second rolling ban extension. Wait until `Retry-After` / `X-RateLimit-Reset` (`reset_at`) and resume.
+- **Free / Demo plans**: exceeding the bucket triggers a temporary cooldown ban (`RATE_LIMIT_BANNED`). If the response body contains `reset_at` (e.g., `{"code":429,"error":"RATE_LIMIT_BANNED","message":"...","reset_at":1775184222}`), extract `reset_at` — convert to local time and tell the user exactly when they can retry. Repeated requests during the cooldown extend the ban by 5 seconds each time, up to 5 minutes.
+- On `RATE_LIMIT_BANNED_MAX` (Free / Demo), the ban has hit the 5-minute ceiling because requests kept arriving during the cooldown. Stop **all** GMGN calls for this task (except emergency `order strategy cancel`, which uses a dedicated ban-exempt lane) and tell the user the exact reset time; any request before `reset_at` resets the ban to 5 minutes again.
 - `swap` is a real transaction: never loop or auto-submit repeated swap attempts after a `429`. Wait until the reset time before retrying.
 - The CLI may wait and retry once automatically for short cooldowns on read-only commands such as `order quote` and `order get`. If it still fails, stop and tell the user the exact retry time instead of sending more requests.
-- For `RATE_LIMIT_EXCEEDED` or `RATE_LIMIT_BANNED`, repeated requests during the cooldown can extend the ban by 5 seconds each time, up to 5 minutes.
-- On `RATE_LIMIT_BANNED_MAX`, the ban has hit the 5-minute ceiling because requests kept arriving during the cooldown. Stop **all** GMGN calls for this task (not just the failing one) and tell the user the exact reset time; any request before `reset_at` resets the ban to 5 minutes again.
 - On `403 PLAN_UPGRADE_REQUIRED`, the endpoint costs more rate-limit weight than the user's plan capacity, so it can never succeed on this plan — do not retry or wait. Tell the user the endpoint is unavailable on their current plan and show the `upgrade_message` from the response (it contains the upgrade link `https://gmgn.ai/ai?chain=bsc&tab=paid_plans`).
 - `POST /v1/trade/swap` also has an error-count limiter. Repeatedly triggering the same business error, especially `40003701` (insufficient token balance), can return `ERROR_RATE_LIMIT_BLOCKED`. When this happens, do not retry until the reset time and fix the underlying request first.
 
