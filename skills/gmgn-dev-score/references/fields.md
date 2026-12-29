@@ -196,7 +196,7 @@ Violations accumulate across runs, not just within one, so a ban inherited from 
 
 **An empty stdout with exit code 0 means rate-limited, not "no data".** The script's `run_cli` already backs off and retries; if it still comes back empty, stop and tell the user when to retry rather than reporting zero trades — reporting zero trades on a rate limit would turn a dumper into an unproven-clean score, which is the worst failure this skill can have.
 
-**When a request returns `429`, stop and tell the user exactly when they can retry.** Read `X-RateLimit-Reset` from the headers, or `reset_at` from the body, convert to local time, and state it plainly. Repeated requests during the cooldown extend the ban by 5s each, up to 5 minutes — never loop retries, and never time a retry to land exactly on the reset instant.
+**When a request returns `429`, stop and tell the user exactly when they can retry.** Read `Retry-After` / `X-RateLimit-Reset` from the headers, or `reset_at` from the body, convert to local time, and state it plainly. Plus / Pro plans return smooth leaky-bucket `429 RATE_LIMIT_EXCEEDED` without a ban; on Free / Demo plans, repeated requests during a `RATE_LIMIT_BANNED` cooldown extend the ban by 5s each, up to 5 minutes — never loop retries, and never time a retry to land exactly on the reset instant.
 
 **Resume, don't restart.** If `token info` fails after the activity walk succeeded, report the score you already have and say the flagship holding is unavailable (`flagship.status: unreadable`); re-run only that call.
 

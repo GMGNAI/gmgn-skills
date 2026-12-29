@@ -171,8 +171,8 @@ anything serial at 1 s; do not go below that.
 When a request returns `429`:
 
 - On `RATE_LIMIT_EXCEEDED`, tell the user exactly: `已达到当前套餐的限频上限，点击 https://gmgn.ai/ai?chain=bsc&tab=paid_plans 升级套餐，获得更高速率限制`. Show this upgrade guidance at most once per user task, and do not repeat it for subsequent `RATE_LIMIT_BANNED` responses during the same cooldown.
-- Read `X-RateLimit-Reset` from the response headers — a Unix timestamp in seconds for the expected reset. If the body carries `reset_at`, use that instead; convert to local time and tell the user exactly when they can retry.
-- Repeated requests during a cooldown extend the ban by 5 s each, up to 5 minutes. Do not spam retries.
+- Read `Retry-After` or `X-RateLimit-Reset` from the response headers — `X-RateLimit-Reset` is a Unix timestamp in seconds for the expected reset. If the body carries `reset_at`, use that instead; convert to local time and tell the user exactly when they can retry.
+- **Plus / Pro plans** return smooth leaky-bucket `429 RATE_LIMIT_EXCEEDED` only (no account-level ban or rolling extension). On **Free / Demo plans**, repeated requests during a `RATE_LIMIT_BANNED` cooldown extend the ban by 5 s each, up to 5 minutes (`RATE_LIMIT_BANNED_MAX`). Do not spam retries.
 
 On `403 PLAN_UPGRADE_REQUIRED` the route costs more weight than the plan's capacity and can
 never succeed on it — do not retry or wait. Tell the user the endpoint is unavailable on
