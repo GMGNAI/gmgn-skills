@@ -615,13 +615,14 @@ gmgn-cli order quote \
 # Query order
 gmgn-cli order get --chain sol --order-id <order-id>
 
-# Query real-time gas price (all chains)
+# Query real-time gas & SOL priority/tip fee (all chains; Plus / Pro plans)
 gmgn-cli gas-price --chain sol
 gmgn-cli gas-price --chain eth
 gmgn-cli gas-price --chain bsc
 gmgn-cli gas-price --chain base
+gmgn-cli gas-price --chain robinhood
 
-# Multi-wallet concurrent swap
+# Multi-wallet concurrent swap (up to 100 wallets)
 gmgn-cli multi-swap \
   --chain sol \
   --accounts <addr1>,<addr2> \
@@ -629,6 +630,17 @@ gmgn-cli multi-swap \
   --output-token <output-token-addr> \
   --input-amount '{"<addr1>":"1000000","<addr2>":"2000000"}' \
   --slippage 30
+
+# Multi-wallet anti-MEV bundle swap (sol / bsc only; max 20 unique wallets; SOL requires --tip-fee >= 0.00001)
+gmgn-cli multi-swap \
+  --chain sol \
+  --accounts <addr1>,<addr2> \
+  --input-token So11111111111111111111111111111111111111112 \
+  --output-token <output-token-addr> \
+  --input-amount '{"<addr1>":"10000000","<addr2>":"20000000"}' \
+  --slippage 30 \
+  --tip-fee 0.001 \
+  --multi-mev-protect
 ```
 
 > `order quote` uses signed auth on `sol` / `bsc` / `base` / `eth` and requires `GMGN_PRIVATE_KEY`.

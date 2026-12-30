@@ -2,7 +2,7 @@ import { Command } from "commander";
 import { OpenApiClient, SwapParams, MultiSwapParams, StrategyCreateParams, StrategyCancelParams } from "../client/OpenApiClient.js";
 import { getConfig } from "../config.js";
 import { exitOnError, printResult } from "../output.js";
-import { gweiToWei, nonNegativeInt, nonNegativeNumber, parseJsonOption, validateAddress, validateChain, validateConditionOrdersSupported, validatePercent, validatePositiveInt, validateV1SmartTradeSupported } from "../validate.js";
+import { gweiToWei, nonNegativeInt, nonNegativeNumber, parseJsonOption, validateAddress, validateChain, validateConditionOrdersSupported, validatePercent, validatePositiveInt, validateReadChain, validateV1SmartTradeSupported } from "../validate.js";
 
 export function registerSwapCommands(program: Command): void {
   program
@@ -82,6 +82,7 @@ export function registerSwapCommands(program: Command): void {
     .option("--slippage <n>", "Slippage tolerance (e.g. 30 = 30%)", nonNegativeNumber("--slippage"))
     .option("--auto-slippage", "Enable automatic slippage")
     .option("--anti-mev", "Enable anti-MEV protection")
+    .option("--multi-mev-protect", "Enable multi-wallet anti-MEV bundle mode (sol / bsc only; max 20 unique wallets)")
     .option("--priority-fee <sol>", "Priority fee in SOL (SOL only)")
     .option("--tip-fee <amount>", "Tip fee (SOL in SOL / BSC in BNB)")
     .option("--gas-price <gwei>", "Gas price in gwei; mutually exclusive with --gas-level")
@@ -99,16 +100,36 @@ export function registerSwapCommands(program: Command): void {
       }
       validateChain(opts.chain);
       const accounts = (opts.accounts as string).split(",").map((a: string) => a.trim()).filter(Boolean);
-      if (accounts.length === 0 || accounts.length > 100) {
+      if (opts.multiMevProtect) {
+        if (opts.chain !== "sol" && opts.chain !== "bsc") {
+          console.error("[gmgn-cli] --multi-mev-protect is only supported for sol and bsc");
+          process.exit(1);
+        }
+        if (accounts.length === 0 || accounts.length > 20) {
+          console.error("[gmgn-cli] --accounts must be 1–20 unique wallet addresses when --multi-mev-protect is enabled");
+          process.exit(1);
+        }
+      } else if (accounts.length === 0 || accounts.length > 100) {
         console.error("[gmgn-cli] --accounts must be 1–100 comma-separated wallet addresses");
         process.exit(1);
       }
       accounts.forEach((a: string) => validateAddress(a, opts.chain, "--accounts"));
+      const normalizedAccounts = opts.chain === "sol" ? accounts : accounts.map((a: string) => a.toLowerCase());
+      if (opts.multiMevProtect) {
+        const seen = new Set<string>();
+        for (const acc of normalizedAccounts) {
+          if (seen.has(acc)) {
+            console.error(`[gmgn-cli] Duplicate account in --accounts when --multi-mev-protect is enabled: "${acc}"`);
+            process.exit(1);
+          }
+          seen.add(acc);
+        }
+      }
       validateAddress(opts.inputToken, opts.chain, "--input-token");
       validateAddress(opts.outputToken, opts.chain, "--output-token");
       const params: MultiSwapParams = {
         chain: opts.chain,
-        accounts: opts.chain === "sol" ? accounts : accounts.map((a: string) => a.toLowerCase()),
+        accounts: normalizedAccounts,
         input_token: opts.inputToken,
         output_token: opts.outputToken,
       };
@@ -124,6 +145,7 @@ export function registerSwapCommands(program: Command): void {
       if (opts.slippage != null) params.slippage = opts.slippage;
       if (opts.autoSlippage) params.auto_slippage = true;
       if (opts.antiMev) params.is_anti_mev = true;
+      if (opts.multiMevProtect) params.multi_mev_protect = true;
       if (opts.priorityFee) params.priority_fee = opts.priorityFee;
       if (opts.tipFee) params.tip_fee = opts.tipFee;
       if (opts.autoFee) params.auto_fee = true;
@@ -182,10 +204,11 @@ export function registerSwapCommands(program: Command): void {
 
   program
     .command("gas-price")
-    .description("Query recommended gas price tiers for any chain (exist auth — API Key only)")
+    .description("Query recommended gas and priority/tip fee tiers for any chain (Plus / Pro plans; exist auth — API Key only)")
     .requiredOption("--chain <chain>", "Chain: sol / bsc / base / eth / arbitrum / hyperevm / robinhood / arc / stable / avalanche / elysium")
     .option("--raw", "Output raw JSON")
     .action(async (opts) => {
+      validateReadChain(opts.chain);
       const client = new OpenApiClient(getConfig(false));
       const data = await client.getGasPrice(opts.chain).catch(exitOnError);
       printResult(data, opts.raw);
