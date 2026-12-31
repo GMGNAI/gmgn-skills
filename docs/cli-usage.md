@@ -286,13 +286,16 @@ npx gmgn-cli portfolio token-balance \
 
 ## portfolio bridge-quote
 
-If your USDC is on Solana and you need it on Base, preview a transfer before funding your wallet. Reverse `--from` and `--to` for the other direction. Only native USDC on these two networks is supported.
+Preview native USDC between any two of Solana (`sol`), Base (`base`) and Ethereum (`eth`). If you need 100 USDC on Base, check whether the minimum output of a 100 USDC transfer would cover it.
 
 ```bash
 gmgn-cli portfolio bridge-quote --provider bitpont --from sol --to base --usdc 100
+gmgn-cli portfolio bridge-quote --provider bitpont --from eth --to base --usdc 100 --target-usdc 100
 ```
 
-This optional command sends the networks, public token identifiers, amount and a 50 bps slippage setting to Bitpont. It needs no GMGN key or wallet address. The result includes an estimate, minimum output, expiry and a link for manual review. It cannot sign or submit a transfer.
+The optional `--target-usdc` stays local. A minimum of 99.20 USDC against a target of 100 gives `shortfall_usdc` of `"0.8"`. A zero shortfall means the quoted minimum covers the target. This comparison does not account for an existing wallet balance or change the amount to send.
+
+The command sends the networks, public token identifiers, input amount and a 50 bps slippage setting to Bitpont. It needs no GMGN key or wallet address. The result includes an estimate, minimum output, expiry and a link for manual review. It cannot sign or submit a transfer.
 
 The [Bitpont fee](https://www.bitpont.com/fees/) is included in the estimate. Additional source charges and gas may apply. A null additional fee means the amount is unknown. Check the destination network, recipient, fees and a fresh quote before proceeding. Use `portfolio token-balance` on the receiving chain to check the balance before trading.
 

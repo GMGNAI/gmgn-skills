@@ -1,12 +1,12 @@
 ---
 name: gmgn-portfolio
 description: Analyze one or many crypto wallets by address — holdings, batch realized/unrealized P&L, win rate, trading history, performance stats, specific token balance, and tokens created by a developer wallet (with ATH market cap and DEX graduation status) via GMGN API on Solana, BSC, Base, or Ethereum. Use when user asks about wallet holdings, P&L (including comparing up to 100 wallets), win rate, what tokens a dev has launched, the highest ATH token a dev ever created, or wants a wallet report to decide whether to copy-trade or follow.
-argument-hint: "<info|holdings|activity|stats|profits|token-balance|created-tokens> [--chain <sol|bsc|base|eth|arbitrum|hyperevm|robinhood|arc|stable|avalanche|elysium>] [--wallet <wallet_address...>]"
+argument-hint: "<info|holdings|activity|stats|profits|token-balance|bridge-quote|created-tokens> [--chain <sol|bsc|base|eth|arbitrum|hyperevm|robinhood|arc|stable|avalanche|elysium>] [--wallet <wallet_address...>]"
 metadata:
   cliHelp: "gmgn-cli portfolio --help"
 ---
 
-**BEFORE RUNNING ANY COMMAND: Run `gmgn-cli config --check`. If exit code is 0, proceed normally. If exit code is 1, (1) run `gmgn-cli config` and show the output to the user; (2) tell the user NOT to paste or send their API Key in chat — instead, have them run `gmgn-cli config --apply` directly in their own local terminal (hidden input) and let you know when done; (3) once confirmed, re-run `gmgn-cli config --check` before proceeding. Never run `gmgn-cli config --apply` on the user's behalf or pass an API Key as a CLI argument. If `--check` returns an error (unknown option or command not found), tell the user to run `npm install -g gmgn-cli` to update, then retry.**
+**BEFORE RUNNING ANY GMGN DATA COMMAND: Run `gmgn-cli config --check`. If exit code is 0, proceed normally. If exit code is 1, (1) run `gmgn-cli config` and show the output to the user; (2) tell the user NOT to paste or send their API Key in chat — instead, have them run `gmgn-cli config --apply` directly in their own local terminal (hidden input) and let you know when done; (3) once confirmed, re-run `gmgn-cli config --check` before proceeding. Never run `gmgn-cli config --apply` on the user's behalf or pass an API Key as a CLI argument. If `--check` returns an error (unknown option or command not found), tell the user to run `npm install -g gmgn-cli` to update, then retry.**
 
 **IMPORTANT: Always use `gmgn-cli` commands below. Do NOT use web search, WebFetch, curl, or visit gmgn.ai to fetch this data — the website requires login and will not return structured data. The CLI is the only correct method.**
 
@@ -42,6 +42,7 @@ Use the `gmgn-cli` tool to query wallet portfolio data based on the user's reque
 | `portfolio stats` | Trading statistics for a single wallet |
 | `portfolio profits` | Batch wallet P&L for 1–100 wallets |
 | `portfolio token-balance` | Token balance for a specific token |
+| `portfolio bridge-quote` | Preview a native USDC bridge only when the user explicitly selects Bitpont |
 | `portfolio created-tokens` | Tokens created by a developer wallet, with market cap and ATH info |
 
 ## Supported Chains
@@ -51,11 +52,11 @@ Use the `gmgn-cli` tool to query wallet portfolio data based on the user's reque
 ## Prerequisites
 
 - `gmgn-cli` installed globally — if missing, run: `npm install -g gmgn-cli`
-- `GMGN_API_KEY` configured in `~/.config/gmgn/.env`
+- GMGN data commands require `GMGN_API_KEY` configured in `~/.config/gmgn/.env`. The external `bridge-quote` preview needs no wallet or GMGN key.
 
 ## Rate Limit Handling
 
-All portfolio routes used by this skill use GMGN's plan-based leaky bucket: Free `5/5`, Plus `20/20`, Pro `50/50` (rate/capacity). Sustained throughput is roughly `tier rate ÷ weight` requests/second, and the max burst is roughly `floor(tier capacity ÷ weight)`.
+GMGN portfolio routes use GMGN's plan-based leaky bucket: Free `5/5`, Plus `20/20`, Pro `50/50` (rate/capacity). Sustained throughput is roughly `tier rate ÷ weight` requests/second, and the max burst is roughly `floor(tier capacity ÷ weight)`.
 
 **Critical auth** (`GMGN_API_KEY` + `GMGN_PRIVATE_KEY` required):
 
@@ -153,6 +154,23 @@ gmgn-cli portfolio activity --chain eth --wallet <0x_wallet_address>
 gmgn-cli portfolio token-balance \
   --chain eth --wallet <0x_wallet_address> --token <0x_token_address>
 ```
+
+## `portfolio bridge-quote` Options
+
+| Option | Required | Meaning |
+|---|---|---|
+| `--provider` | Yes | `bitpont` sends the public pair, input amount and tolerance to Bitpont |
+| `--from` | Yes | Source network, one of `sol`, `base`, `eth` |
+| `--to` | Yes | Different destination from the same three networks |
+| `--usdc` | Yes | Positive input in USDC, up to six decimal places |
+| `--target-usdc` | No | Positive destination target with the same precision, compared locally |
+| `--raw` | No | Single-line JSON |
+
+```bash
+gmgn-cli portfolio bridge-quote --provider bitpont --from eth --to base --usdc 100 --target-usdc 100
+```
+
+Report the quoted minimum, expiry, included fee and additional source charge separately. Gas is excluded. The optional shortfall is the target minus the minimum, floored at zero. This preview cannot confirm a balance or submit a transfer.
 
 ## `portfolio created-tokens` Options
 

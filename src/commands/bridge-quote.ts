@@ -4,14 +4,15 @@ import { printResult } from "../output.js";
 const networks = {
   sol: { chainId: "solana:mainnet", address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", slug: "solana" },
   base: { chainId: "evm:8453", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", slug: "base" },
+  eth: { chainId: "evm:1", address: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", slug: "ethereum" },
 };
 type Network = keyof typeof networks;
-type Route = { from: Network; to: Network; usdc: string; raw?: boolean };
+type Route = { from: Network; to: Network; usdc: string; targetUsdc?: string; raw?: boolean };
 const origin = "https://www.bitpont.com";
 
-function units(value: string): string {
+function units(value: string, option: string): string {
   if (!/^(0|[1-9]\d{0,13})(\.\d{1,6})?$/.test(value) || !/[1-9]/.test(value)) {
-    throw new Error("--usdc must be a positive decimal with at most six fractional digits.");
+    throw new Error(`${option} must be a positive decimal with at most six fractional digits.`);
   }
   const [whole, fraction = ""] = value.split(".");
   return BigInt(whole + fraction.padEnd(6, "0")).toString();
@@ -28,9 +29,10 @@ function matches(asset: { chainId?: string; address?: string; decimals?: number 
   return asset?.chainId === networks[network].chainId && asset.address === networks[network].address && asset.decimals === 6;
 }
 
-async function quote({ from, to, usdc }: Route) {
+async function quote({ from, to, usdc, targetUsdc }: Route) {
   if (from === to) throw new Error("Select different source and destination networks.");
-  const amount = units(usdc);
+  const amount = units(usdc, "--usdc");
+  const target = targetUsdc === undefined ? undefined : units(targetUsdc, "--target-usdc");
   const source = networks[from], destination = networks[to];
   const body = {
     sourceChain: source.chainId, from: source.address,
@@ -56,16 +58,21 @@ async function quote({ from, to, usdc }: Route) {
   if (BigInt(q.minOut) <= 0n || BigInt(q.minOut) > BigInt(q.outAmount) ||
       fee?.state !== "quoted" || fee.chainId !== source.chainId || fee.sourceAsset !== source.address ||
       fee.basis !== "source-input" || !Number.isInteger(fee.bps) || fee.bps < 0 || fee.bps > 10000 ||
-      (extra != null && (from !== "base" || extra.symbol !== "ETH" || extra.decimals !== 18))) {
+      (extra != null && (from === "sol" || extra.symbol !== "ETH" || extra.decimals !== 18))) {
     throw new Error("Inconsistent bridge output or fees.");
   }
   const includedFee = decimal(fee.expectedBaseUnits);
   if (BigInt(fee.expectedBaseUnits) !== BigInt(amount) * BigInt(fee.bps) / 10_000n) {
     throw new Error("Inconsistent source fee.");
   }
+  // Compare only the quoted minimum. The target stays local and never changes the input.
+  const gap = target === undefined ? 0n : BigInt(target) - BigInt(q.minOut);
   return {
     provider: "bitpont", route: "debridge", quote_only: true, from, to, input_usdc: decimal(amount),
     estimated_usdc: estimate, minimum_usdc: minimum, slippage_bps: body.slippageBps,
+    ...(target === undefined ? {} : {
+      target_usdc: decimal(target), shortfall_usdc: gap > 0n ? decimal(gap.toString()) : "0",
+    }),
     included_fee_usdc: includedFee, fee_bps: fee.bps,
     additional_source_fee: extra == null ? null : decimal(extra.amount, 18) + " ETH",
     expires_at: new Date(q.expiresAt).toISOString(),
@@ -81,6 +88,7 @@ export function registerBridgeQuote(portfolio: Command): void {
     .addOption(new Option("--from <chain>", "Source network").choices(Object.keys(networks)).makeOptionMandatory())
     .addOption(new Option("--to <chain>", "Destination network").choices(Object.keys(networks)).makeOptionMandatory())
     .requiredOption("--usdc <amount>", "USDC in display units")
+    .option("--target-usdc <amount>", "Compare the minimum with a destination amount locally")
     .option("--raw", "Output raw JSON")
     .action(async (opts: Route) => { printResult(await quote(opts), opts.raw); });
 }

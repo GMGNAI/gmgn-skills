@@ -7,12 +7,15 @@ import { registerPortfolioCommands } from "../dist/commands/portfolio.js";
 const sol = { chainId: "solana:mainnet", address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6 };
 const base = { chainId: "evm:8453", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", decimals: 6 };
 
-async function preview(t, { from = "sol", to = "base", amount = "25.123456", change, provider = "bitpont" } = {}) {
+const eth = { chainId: "evm:1", address: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", decimals: 6 };
+const assets = { sol, base, eth };
+
+async function preview(t, { from = "sol", to = "base", amount = "25.123456", target, change, provider = "bitpont" } = {}) {
   const cmd = new Command().exitOverride().configureOutput({ writeErr() {} });
   registerPortfolioCommands(cmd);
   const output = t.mock.method(console, "log", () => {});
-  const source = from === "sol" ? sol : base;
-  const destination = from === "sol" ? base : sol;
+  const source = assets[from];
+  const destination = assets[to];
   const request = t.mock.method(globalThis, "fetch", async (url, opts) => {
     assert.equal(url, "https://www.bitpont.com/api/v1/agent/bridge/quote");
     assert.equal(opts.redirect, "error");
@@ -28,13 +31,14 @@ async function preview(t, { from = "sol", to = "base", amount = "25.123456", cha
       expiresAt: Date.now() + 30000, outAmount: "24000000", minOut: "23900000", reviewUrl: "https://untrusted.invalid",
       fee: { state: "quoted", sourceAsset: source.address, chainId: source.chainId,
         expectedBaseUnits: "100493", bps: 40, basis: "source-input" },
-      additionalSourceFee: from === "base" ? { symbol: "ETH", decimals: 18, amount: "1000000000000000" } : null,
+      additionalSourceFee: from !== "sol" ? { symbol: "ETH", decimals: 18, amount: "1000000000000000" } : null,
     };
     change?.(data);
     return Response.json({ resource: "agent.bridgeQuote", state: "available", data });
   });
   const args = ["portfolio", "bridge-quote", "--from", from, "--to", to, "--usdc", amount, "--raw"];
   if (provider) args.push("--provider", provider);
+  if (target !== undefined) args.push("--target-usdc", target);
   try {
     await cmd.parseAsync(args, { from: "user" });
   } finally {
@@ -49,8 +53,32 @@ test("Solana to Base returns a local link, exact amount and included fee", async
   assert.equal(q.minimum_usdc, "23.9");
   assert.equal(q.included_fee_usdc, "0.100493");
   assert.equal(q.additional_source_fee, null);
+  assert.equal("shortfall_usdc" in q, false);
   assert.equal(q.review_url, "https://www.bitpont.com/bridge/solana/usdc/base/usdc/");
 });
+
+for (const [from, to, path] of [
+  ["eth", "base", "ethereum/usdc/base"], ["base", "eth", "base/usdc/ethereum"],
+  ["sol", "eth", "solana/usdc/ethereum"], ["eth", "sol", "ethereum/usdc/solana"],
+]) {
+  test(`quotes native USDC from ${from} to ${to} with the matching hosted market`, async t => {
+    const q = await preview(t, { from, to });
+    assert.equal(q.additional_source_fee, from === "sol" ? null : "0.001 ETH");
+    assert.equal(q.review_url, `https://www.bitpont.com/bridge/${path}/usdc/`);
+  });
+}
+
+for (const [target, shortfall] of [["23.900001", "0.000001"], ["23.9", "0"], ["20", "0"],
+  ["99999999999999.999999", "99999999999976.099999"]]) {
+  test(`compares the minimum against ${target} locally without sending the target`, async t => {
+    const q = await preview(t, { target });
+    assert.equal(q.target_usdc, target);
+    assert.equal(q.shortfall_usdc, shortfall);
+  });
+}
+
+test("rejects fractional micro-USDC targets before fetching", t =>
+  assert.rejects(preview(t, { target: "23.9000001" }), /--target-usdc must be/));
 
 test("Base to Solana keeps the native source fee separate", async t => {
   const q = await preview(t, { from: "base", to: "sol" });

@@ -524,6 +524,9 @@ gmgn-cli portfolio info
 # Single token balance
 gmgn-cli portfolio token-balance --chain sol --wallet <addr> --token <token_addr>
 
+# Optional Bitpont preview. Compare the quoted minimum with a local target of 100 USDC.
+gmgn-cli portfolio bridge-quote --provider bitpont --from eth --to base --usdc 100 --target-usdc 100
+
 # Tokens created by a developer wallet
 gmgn-cli portfolio created-tokens --chain sol --wallet <addr>
 ```
