@@ -1,5 +1,6 @@
 import { Command, InvalidArgumentError } from "commander";
 import { OpenApiClient } from "../client/OpenApiClient.js";
+import { registerBridgeQuote } from "./bridge-quote.js";
 import { getConfig } from "../config.js";
 import { exitOnError, printResult } from "../output.js";
 import { validateAddress, validateReadChain } from "../validate.js";
@@ -15,6 +16,7 @@ function parseSingleWallet(value: string, previous: string | undefined): string 
 
 export function registerPortfolioCommands(program: Command): void {
   const portfolio = program.command("portfolio").description("Wallet portfolio commands");
+  registerBridgeQuote(portfolio);
 
   portfolio
     .command("holdings")

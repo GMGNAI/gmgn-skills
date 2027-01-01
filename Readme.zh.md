@@ -548,6 +548,9 @@ gmgn-cli portfolio info
 # 单个 token 余额
 gmgn-cli portfolio token-balance --chain sol --wallet <addr> --token <token_addr>
 
+# 可选的 Bitpont 跨链预估。在本地将最低到账金额与 100 USDC 的目标进行比较。
+gmgn-cli portfolio bridge-quote --provider bitpont --from eth --to base --usdc 100 --target-usdc 100
+
 # 查询开发者钱包创建的代币列表
 gmgn-cli portfolio created-tokens --chain sol --wallet <addr>
 ```
