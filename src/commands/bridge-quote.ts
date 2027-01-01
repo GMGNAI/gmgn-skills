@@ -40,17 +40,22 @@ async function quote({ from, to, usdc, targetUsdc }: Route) {
     amount, slippageBps: 50,
   };
   // Keep the third-party request independent of GMGN credentials and the signed trading client.
+  const started = performance.now();
   const response = await fetch(origin + "/api/v1/agent/bridge/quote", {
-    method: "POST", redirect: "error", credentials: "omit", signal: AbortSignal.timeout(10_000),
+    method: "POST", cache: "no-store", redirect: "error", credentials: "omit", signal: AbortSignal.timeout(10_000),
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`Bitpont quote unavailable (HTTP ${response.status}).`);
+  if (response.status !== 200) throw new Error(`Bitpont quote unavailable (HTTP ${response.status}).`);
   const result = await response.json().catch(() => { throw new Error("Invalid Bitpont quote response."); });
   const q = result?.data;
-  if (result?.resource !== "agent.bridgeQuote" || result.state !== "available" ||
+  // Both timestamps use the server clock. Deduct the full round trip conservatively.
+  const elapsed = performance.now() - started;
+  if (result?.resource !== "agent.bridgeQuote" || result.state !== "available" || result.freshness === "stale" ||
       q?.executable !== false || q.submitted !== false || q.provider !== "debridge" || q.warning ||
       !matches(q.source, from) || !matches(q.destination, to) || q.amount !== amount ||
-      !Number.isSafeInteger(q.expiresAt) || q.expiresAt <= Date.now()) {
+      !Number.isSafeInteger(result.servedAt) || result.servedAt <= 0 ||
+      !Number.isSafeInteger(q.expiresAt) || q.expiresAt - result.servedAt <= elapsed ||
+      q.expiresAt - result.servedAt > 300_000) {
     throw new Error("Missing, expired or mismatched Bitpont quote.");
   }
   const estimate = decimal(q.outAmount), minimum = decimal(q.minOut);

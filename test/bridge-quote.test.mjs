@@ -20,6 +20,7 @@ async function preview(t, { from = "sol", to = "base", amount = "25.123456", tar
     assert.equal(url, "https://www.bitpont.com/api/v1/agent/bridge/quote");
     assert.equal(opts.redirect, "error");
     assert.equal(opts.method, "POST");
+    assert.equal(opts.cache, "no-store");
     assert.equal(opts.credentials, "omit");
     assert.deepEqual(opts.headers, { "Content-Type": "application/json" });
     assert.deepEqual(JSON.parse(opts.body), {
@@ -33,8 +34,9 @@ async function preview(t, { from = "sol", to = "base", amount = "25.123456", tar
         expectedBaseUnits: "100493", bps: 40, basis: "source-input" },
       additionalSourceFee: from !== "sol" ? { symbol: "ETH", decimals: 18, amount: "1000000000000000" } : null,
     };
-    change?.(data);
-    return Response.json({ resource: "agent.bridgeQuote", state: "available", data });
+    const result = { resource: "agent.bridgeQuote", state: "available", servedAt: Date.now(), data };
+    change?.(data, result);
+    return Response.json(result);
   });
   const args = ["portfolio", "bridge-quote", "--from", from, "--to", to, "--usdc", amount, "--raw"];
   if (provider) args.push("--provider", provider);
@@ -86,6 +88,30 @@ test("Base to Solana keeps the native source fee separate", async t => {
   assert.equal(q.review_url, "https://www.bitpont.com/bridge/base/usdc/solana/usdc/");
 });
 
+test("a fast local clock does not reject a fresh quote or change its UTC deadline", async t => {
+  const servedAt = Date.now() - 120_000;
+  const q = await preview(t, { change(data, result) {
+    result.servedAt = servedAt;
+    data.expiresAt = servedAt + 30_000;
+  } });
+  assert.equal(q.expires_at, new Date(servedAt + 30_000).toISOString());
+});
+
+test("a slow local clock cannot revive a quote that expired before it was served", t =>
+  assert.rejects(preview(t, { change(data, result) {
+    result.servedAt = Date.now() + 120_000;
+    data.expiresAt = result.servedAt - 1;
+  } }), /expired/));
+
+test("rejects a quote when the request consumed its remaining lifetime", t => {
+  let elapsed = 0;
+  t.mock.method(performance, "now", () => elapsed);
+  return assert.rejects(preview(t, { change(data, result) {
+    data.expiresAt = result.servedAt + 1500;
+    elapsed = 1500;
+  } }), /expired/);
+});
+
 for (const opts of [{ to: "sol" }, { to: "bsc" }, { provider: "" }, { provider: "other" },
   { amount: "0.000000" }, { amount: "1e2" }, { amount: "0.0000001" }]) {
   test("reject before fetching " + JSON.stringify(opts), t => assert.rejects(preview(t, opts), /--usdc|different|--to|--provider/));
@@ -93,6 +119,11 @@ for (const opts of [{ to: "sol" }, { to: "bsc" }, { provider: "" }, { provider: 
 
 for (const [label, change] of Object.entries({
   expired: q => q.expiresAt = Date.now() - 1,
+  missingServerTime: (_, result) => delete result.servedAt,
+  invalidServerTime: (_, result) => result.servedAt = "unknown",
+  zeroServerTime: (_, result) => result.servedAt = 0,
+  stale: (_, result) => result.freshness = "stale",
+  implausibleLifetime: (q, result) => q.expiresAt = result.servedAt + 300_001,
   asset: q => q.destination = { ...base, address: sol.address },
   input: q => q.amount = "1000",
   executable: q => q.executable = true,
